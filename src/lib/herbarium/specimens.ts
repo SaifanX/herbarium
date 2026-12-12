@@ -672,129 +672,165 @@ function buildSpiderLily(isBlue: boolean): GeometryCollection {
 
   const PAL = isBlue
     ? {
-        core: [0.06, 0.14, 0.58] as Vec3,
-        mid: [0.16, 0.48, 0.98] as Vec3,
-        bright: [0.54, 0.88, 1.0] as Vec3,
-        tip: [0.9, 0.98, 1.0] as Vec3,
-        filBase: [0.22, 0.52, 0.98] as Vec3,
-        filTip: [0.8, 0.96, 1.0] as Vec3,
-        antherA: [0.7, 0.94, 1.0] as Vec3,
-        antherB: [1.0, 0.98, 0.88] as Vec3,
-        stemD: [0.06, 0.15, 0.16] as Vec3,
-        stemL: [0.16, 0.34, 0.36] as Vec3,
-        bract: [0.24, 0.34, 0.44] as Vec3,
-        hairBase: [0.4, 0.78, 1.0] as Vec3,
-        hairTip: [0.92, 0.99, 1.0] as Vec3,
-        dustA: [0.52, 0.86, 1.0] as Vec3,
-        dustB: [0.9, 0.97, 1.0] as Vec3,
-        thread: [0.68, 0.88, 1.0] as Vec3,
+        core: [0.05, 0.12, 0.54] as Vec3,
+        mid: [0.14, 0.46, 0.98] as Vec3,
+        bright: [0.5, 0.88, 1.0] as Vec3,
+        tip: [0.92, 0.99, 1.0] as Vec3,
+        filBase: [0.2, 0.54, 1.0] as Vec3,
+        filTip: [0.85, 0.98, 1.0] as Vec3,
+        antherA: [0.65, 0.92, 1.0] as Vec3,
+        antherB: [1.0, 0.99, 0.9] as Vec3,
+        stemD: [0.05, 0.14, 0.16] as Vec3,
+        stemL: [0.15, 0.34, 0.36] as Vec3,
+        bract: [0.28, 0.38, 0.48] as Vec3,
+        hairBase: [0.42, 0.8, 1.0] as Vec3,
+        hairTip: [0.94, 0.99, 1.0] as Vec3,
+        dustA: [0.52, 0.88, 1.0] as Vec3,
+        dustB: [0.92, 0.98, 1.0] as Vec3,
+        thread: [0.7, 0.9, 1.0] as Vec3,
       }
     : {
-        core: [0.36, 0.01, 0.04] as Vec3,
-        mid: [0.88, 0.05, 0.1] as Vec3,
-        bright: [1.0, 0.18, 0.16] as Vec3,
-        tip: [1.0, 0.52, 0.34] as Vec3,
-        filBase: [0.86, 0.05, 0.11] as Vec3,
-        filTip: [1.0, 0.42, 0.24] as Vec3,
-        antherA: [0.98, 0.62, 0.1] as Vec3,
-        antherB: [1.0, 0.9, 0.42] as Vec3,
-        stemD: [0.1, 0.19, 0.08] as Vec3,
-        stemL: [0.24, 0.36, 0.16] as Vec3,
-        bract: [0.38, 0.24, 0.18] as Vec3,
-        hairBase: [0.98, 0.22, 0.24] as Vec3,
-        hairTip: [1.0, 0.78, 0.66] as Vec3,
-        dustA: [1.0, 0.3, 0.22] as Vec3,
-        dustB: [1.0, 0.82, 0.46] as Vec3,
-        thread: [1.0, 0.58, 0.56] as Vec3,
+        core: [0.34, 0.01, 0.04] as Vec3,
+        mid: [0.88, 0.04, 0.09] as Vec3,
+        bright: [1.0, 0.19, 0.16] as Vec3,
+        tip: [1.0, 0.56, 0.36] as Vec3,
+        filBase: [0.88, 0.05, 0.12] as Vec3,
+        filTip: [1.0, 0.46, 0.28] as Vec3,
+        antherA: [0.98, 0.64, 0.12] as Vec3,
+        antherB: [1.0, 0.92, 0.46] as Vec3,
+        stemD: [0.09, 0.19, 0.08] as Vec3,
+        stemL: [0.22, 0.38, 0.16] as Vec3,
+        bract: [0.42, 0.28, 0.2] as Vec3,
+        hairBase: [0.98, 0.24, 0.26] as Vec3,
+        hairTip: [1.0, 0.82, 0.7] as Vec3,
+        dustA: [1.0, 0.32, 0.22] as Vec3,
+        dustB: [1.0, 0.84, 0.48] as Vec3,
+        thread: [1.0, 0.6, 0.58] as Vec3,
       };
 
   function addSpiderUmbel(headCenter: Vec3, stemAxis: Vec3, scale: number, nFlorets = 6) {
     const hfr = makeFrame(headCenter, stemAxis);
     const baseTheta = rnd(0, TAU);
 
-    for (let b = 0; b < 3; b++) {
-      const baz = baseTheta + (b * TAU) / 3 + rnd(-0.2, 0.2);
+    // 2 papery lanceolate spathe bracts clasping the umbel base
+    for (let b = 0; b < 2; b++) {
+      const baz = baseTheta + b * PI + rnd(-0.18, 0.18);
       samplePetal(
         col,
         hfr,
-        { L: 0.24 * scale, W: 0.055 * scale, az: baz, phi0: 1.55, a1: 0.7, a2: 0.4, k: 0.3, ruf: 0.06 },
-        (u) => mix3(PAL.stemD, PAL.bract, smooth(0.15, 0.85, u)),
-        420,
-        14,
-        { flexBase: 0.2, flexTip: 0.5, sampleStride: 32, hairBase: PAL.bract, hairTip: PAL.hairTip }
+        {
+          L: 0.28 * scale,
+          W: 0.046 * scale,
+          az: baz,
+          phi0: 1.48,
+          a1: 0.85,
+          a2: 0.5,
+          k: 0.35,
+          ruf: 0.08,
+        },
+        (u) => mix3(PAL.stemD, PAL.bract, smooth(0.12, 0.85, u)),
+        480,
+        18,
+        { flexBase: 0.18, flexTip: 0.55, sampleStride: 32, hairBase: PAL.bract, hairTip: PAL.hairTip }
       );
     }
 
     for (let f = 0; f < nFlorets; f++) {
-      const th = baseTheta + (f * TAU) / nFlorets + rnd(-0.1, 0.1);
-      const pitch = rnd(0.2, 0.42);
+      const th = baseTheta + (f * TAU) / nFlorets + rnd(-0.08, 0.08);
+      const pitch = rnd(0.16, 0.36);
       const dirLocal = norm([Math.cos(th), Math.sin(th), pitch]);
-      const pedicelLen = 0.085 * scale;
+      const pedicelLen = 0.105 * scale;
       const floretOrigin = hfr.pt(dirLocal.map((v) => v * pedicelLen) as Vec3);
       const floretAxis = hfr.dir(dirLocal);
       const ffr = makeFrame(floretOrigin, floretAxis);
 
-      addStem(col, headCenter, mix3(headCenter, floretOrigin, 0.5), floretOrigin, 0.011 * scale, 0.015 * scale, 220, PAL.stemD, PAL.stemL, 0.22);
+      // Slender pedicel stalk
+      addStem(
+        col,
+        headCenter,
+        mix3(headCenter, floretOrigin, 0.5),
+        floretOrigin,
+        0.01 * scale,
+        0.014 * scale,
+        280,
+        PAL.stemD,
+        PAL.stemL,
+        0.22
+      );
 
+      // Sculpted inferior ovary swelling at floret base
+      for (let o = 0; o < 160; o++) {
+        const s = rand(),
+          thO = rnd(0, TAU);
+        const rad = 0.022 * scale * Math.sin(PI * s);
+        const op = ffr.pt([rad * Math.cos(thO), rad * Math.sin(thO), (s - 0.5) * 0.045 * scale]);
+        const on = ffr.dir(norm([Math.cos(thO), Math.sin(thO), 0.15]));
+        const oc = mix3(PAL.stemD, PAL.core, smooth(0.45, 1.0, s));
+        col.put(col.pts, op, oc, on, rand(), 0.25);
+      }
+
+      // 6 slender, deeply crisped, strongly scroll-recurved tepals
       const pAz0 = rnd(0, TAU);
       for (let p = 0; p < 6; p++) {
-        const az = pAz0 + (p * TAU) / 6 + rnd(-0.08, 0.08);
-        const tepalL = scale * rnd(0.56, 0.68);
+        const az = pAz0 + (p * TAU) / 6 + rnd(-0.06, 0.06);
+        const tepalL = scale * rnd(0.58, 0.7);
         samplePetal(
           col,
           ffr,
           {
             L: tepalL,
-            W: tepalL * rnd(0.105, 0.132),
+            W: tepalL * rnd(0.074, 0.096),
             az,
-            r0: 0.025,
-            phi0: rnd(0.55, 0.78),
-            a1: rnd(1.55, 1.98),
-            a2: rnd(1.55, 2.35),
-            wExp1: 0.74,
-            wExp2: 0.68,
-            tw: rnd(-0.9, 0.9),
-            bend: rnd(-0.14, 0.14),
-            k: rnd(0.16, 0.28),
-            ruf: rnd(0.32, 0.48),
-            fr: rnd(24, 34),
+            r0: 0.022,
+            phi0: rnd(0.48, 0.72),
+            a1: rnd(1.75, 2.22),
+            a2: rnd(1.85, 2.75),
+            wExp1: 0.72,
+            wExp2: 0.66,
+            tw: rnd(-1.05, 1.05),
+            bend: rnd(-0.12, 0.12),
+            k: rnd(0.14, 0.24),
+            ruf: rnd(0.42, 0.58),
+            fr: rnd(30, 42),
             ph: rnd(0, TAU),
-            rib: 0.06,
+            rib: 0.08,
           },
           (u, v) => {
             const av = Math.abs(v);
-            let c = mix3(PAL.core, PAL.mid, smooth(0.05, 0.35, u));
-            c = mix3(c, PAL.bright, smooth(0.28, 0.76, u));
-            c = mix3(c, PAL.tip, Math.max(smooth(0.76, 1.0, u) * 0.72, smooth(0.72, 1.0, av) * 0.55));
-            if (av < 0.15 && u > 0.15) c = mix3(c, PAL.core, (1 - av / 0.15) * 0.28);
+            let c = mix3(PAL.core, PAL.mid, smooth(0.04, 0.32, u));
+            c = mix3(c, PAL.bright, smooth(0.24, 0.72, u));
+            const edgeGlow = Math.max(smooth(0.74, 1.0, u) * 0.75, smooth(0.68, 1.0, av) * 0.65);
+            c = mix3(c, PAL.tip, edgeGlow);
+            if (av < 0.14 && u > 0.12) c = mix3(c, PAL.core, (1 - av / 0.14) * 0.34);
             return c;
           },
-          2650,
-          125,
+          3100,
+          165,
           {
-            ambient: isBlue ? 0.44 : 0.38,
-            diffuse: 0.84,
-            rimBoost: isBlue ? 0.38 : 0.3,
-            edgeSheen: 0.14,
-            veinFreq: 14,
-            veinStrength: 0.12,
+            ambient: isBlue ? 0.45 : 0.4,
+            diffuse: 0.85,
+            rimBoost: isBlue ? 0.42 : 0.34,
+            edgeSheen: 0.18,
+            veinFreq: 18,
+            veinStrength: 0.16,
             flexBase: 0.35,
-            flexTip: 1.25,
+            flexTip: 1.32,
             hairBase: PAL.hairBase,
             hairTip: PAL.hairTip,
-            hairLen: 0.052,
-            sampleStride: 26,
+            hairLen: 0.056,
+            sampleStride: 24,
           }
         );
       }
 
+      // 6 long sweeping spider filaments + 1 longer central style
       const worldUp: Vec3 = [0, 1, 0];
       const flBase = rnd(0, TAU);
       for (let s = 0; s < 7; s++) {
         const isStyle = s === 6;
-        const sa = isStyle ? rnd(0, TAU) : flBase + (s * TAU) / 6 + rnd(-0.22, 0.22);
-        const filLen = scale * (isStyle ? rnd(1.02, 1.18) : rnd(0.84, 1.05));
-        const splay = isStyle ? 0.14 : rnd(0.2, 0.38);
+        const sa = isStyle ? rnd(0, TAU) : flBase + (s * TAU) / 6 + rnd(-0.18, 0.18);
+        const filLen = scale * (isStyle ? rnd(1.34, 1.52) : rnd(1.08, 1.32));
+        const splay = isStyle ? 0.1 : rnd(0.18, 0.34);
         const csa = Math.cos(sa),
           ssa = Math.sin(sa);
 
@@ -805,10 +841,10 @@ function buildSpiderLily(isBlue: boolean): GeometryCollection {
         ]);
 
         const filAt = (t: number): Vec3 => {
-          const forward = filLen * t * (1.0 - 0.16 * t);
-          const droop = -0.14 * filLen * Math.sin(PI * t) * (1.0 - t);
-          const curlUp = 0.44 * filLen * Math.pow(t, 2.35);
-          const sway = Math.sin(t * 4.2 + sa) * 0.03 * filLen * t;
+          const forward = filLen * t * (1.0 - 0.18 * t);
+          const droop = -0.15 * filLen * Math.sin(PI * t) * (1.0 - t);
+          const curlUp = 0.52 * filLen * Math.pow(t, 2.45);
+          const sway = Math.sin(t * 4.5 + sa) * 0.025 * filLen * t;
           return [
             floretOrigin[0] + outVec[0] * forward + worldUp[0] * (droop + curlUp) + sway,
             floretOrigin[1] + outVec[1] * forward + worldUp[1] * (droop + curlUp),
@@ -816,47 +852,68 @@ function buildSpiderLily(isBlue: boolean): GeometryCollection {
           ];
         };
 
-        for (let k = 0; k < 210; k++) {
+        for (let k = 0; k < 340; k++) {
           const t = rand();
           const p = filAt(t);
-          const j = 0.0042 * scale;
-          const c = mix3(PAL.filBase, PAL.filTip, Math.pow(t, 1.2));
-          const sh = (0.78 + 0.42 * t) * rnd(0.85, 1.18);
+          const j = 0.0036 * scale;
+          const c = mix3(PAL.filBase, PAL.filTip, Math.pow(t, 1.15));
+          const sh = (0.8 + 0.45 * t) * rnd(0.86, 1.18);
           col.put(
             col.pts,
             [p[0] + rnd(-j, j), p[1] + rnd(-j, j), p[2] + rnd(-j, j)],
             c.map((x) => Math.min(1, x * sh)) as Vec3,
             outVec,
             rand(),
-            0.45 + t * 1.15
+            0.45 + t * 1.2
           );
-          if (k % 35 === 0) col.samples.push(p);
+          if (k % 34 === 0) col.samples.push(p);
         }
 
         const tip = filAt(1.0);
         const pre = filAt(0.95);
         const tipDir = norm([tip[0] - pre[0], tip[1] - pre[1], tip[2] - pre[2]]);
         const hSeed = rand();
-        const hVec = tipDir.map((x) => x * 0.075 * scale) as Vec3;
+        const hVec = tipDir.map((x) => x * 0.08 * scale) as Vec3;
         col.put(col.hair, tip, PAL.filTip, hVec, hSeed, 0);
         col.put(col.hair, tip, PAL.antherB, hVec, hSeed, 1);
 
+        // Versatile T-shaped crescent anther (or 3-lobed capitate stigma for style)
         const sideA = norm(cross(tipDir, [0.2, 1.0, 0.3]));
         const o2 = cross(tipDir, sideA);
-        const nAnth = isStyle ? 55 : 135;
-        for (let k = 0; k < nAnth; k++) {
-          const u = rnd(-1, 1),
-            thA = rnd(0, TAU);
-          const rr = (isStyle ? 0.011 : 0.013) * scale * Math.sqrt(1 - u * u);
-          const hl = (isStyle ? 0.012 : 0.044) * scale;
-          const ap = [0, 1, 2].map(
-            (q) =>
-              tip[q] +
-              sideA[q] * u * hl +
-              (o2[q] * Math.cos(thA) + tipDir[q] * Math.sin(thA)) * rr
-          ) as Vec3;
-          const c = isStyle ? PAL.tip : mix3(PAL.antherA, PAL.antherB, rand());
-          col.put(col.pts, ap, c, tipDir, rand(), 1.5);
+        if (isStyle) {
+          for (let lobe = 0; lobe < 3; lobe++) {
+            const la = (lobe * TAU) / 3;
+            const lc = Math.cos(la),
+              ls = Math.sin(la);
+            for (let k = 0; k < 28; k++) {
+              const r = 0.011 * scale * Math.sqrt(rand());
+              const thL = rnd(0, TAU);
+              const ap = [0, 1, 2].map(
+                (q) =>
+                  tip[q] +
+                  (sideA[q] * lc + o2[q] * ls) * 0.012 * scale +
+                  (sideA[q] * Math.cos(thL) + o2[q] * Math.sin(thL)) * r
+              ) as Vec3;
+              col.put(col.pts, ap, PAL.tip, tipDir, rand(), 1.55);
+            }
+          }
+        } else {
+          for (let k = 0; k < 175; k++) {
+            const u = rnd(-1, 1),
+              thA = rnd(0, TAU);
+            const arch = -0.012 * scale * (u * u);
+            const rr = 0.012 * scale * Math.sqrt(1 - u * u);
+            const hl = 0.05 * scale;
+            const ap = [0, 1, 2].map(
+              (q) =>
+                tip[q] +
+                sideA[q] * u * hl +
+                tipDir[q] * arch +
+                (o2[q] * Math.cos(thA) + tipDir[q] * Math.sin(thA)) * rr
+            ) as Vec3;
+            const c = mix3(PAL.antherA, PAL.antherB, rand());
+            col.put(col.pts, ap, c, tipDir, rand(), 1.55);
+          }
         }
       }
     }
@@ -871,7 +928,7 @@ function buildSpiderLily(isBlue: boolean): GeometryCollection {
 
   for (const h of heads) {
     const ctrl: Vec3 = [h.c[0] * 0.55 + rnd(-0.18, 0.18), -1.15, h.c[2] - 0.12];
-    addStem(col, h.c, ctrl, root, 0.026, 0.038, 3400, PAL.stemD, PAL.stemL, 0.16);
+    addStem(col, h.c, ctrl, root, 0.026, 0.038, 3600, PAL.stemD, PAL.stemL, 0.16);
     addSpiderUmbel(h.c, h.a, h.s, h.fl);
   }
 
@@ -892,38 +949,39 @@ function buildSpiderLily(isBlue: boolean): GeometryCollection {
     col.put(col.pts, p, c.map((x) => Math.min(1, x * sh)) as Vec3, n, rand(), 0.35 + s * 0.55);
   }
 
-  for (let g = 0; g < 6; g++) {
+  // Subtle dormant basal scape sheath at the root (Higanbana blooms on bare stalks)
+  for (let g = 0; g < 3; g++) {
     const gfr = makeFrame(
-      [rnd(-0.4, 0.4), -2.25, -0.22],
-      norm([rnd(-0.5, 0.5), 0.9, rnd(-0.2, 0.4)])
+      [rnd(-0.18, 0.18), -2.42, -0.22],
+      norm([rnd(-0.35, 0.35), 0.94, rnd(-0.15, 0.25)])
     );
     samplePetal(
       col,
       gfr,
       {
-        L: rnd(0.85, 1.25),
-        W: 0.048,
-        az: (g * TAU) / 6,
-        phi0: rnd(0.45, 0.85),
-        a1: rnd(0.4, 0.9),
-        a2: 0.5,
+        L: rnd(0.45, 0.65),
+        W: 0.036,
+        az: (g * TAU) / 3,
+        phi0: rnd(0.35, 0.65),
+        a1: rnd(0.25, 0.5),
+        a2: 0.3,
         k: 0.3,
-        ruf: 0.03,
+        ruf: 0.02,
       },
-      (u) => mix3(PAL.stemD, PAL.stemL, 0.25 + 0.65 * u),
-      1500,
-      35,
-      { flexBase: 0.12, flexTip: 0.65, sampleStride: 36, hairBase: PAL.stemL, hairTip: PAL.hairTip }
+      (u) => mix3(PAL.stemD, PAL.bract, 0.25 + 0.55 * u),
+      750,
+      16,
+      { flexBase: 0.1, flexTip: 0.45, sampleStride: 36, hairBase: PAL.stemL, hairTip: PAL.hairTip }
     );
   }
 
-  for (let i = 0; i < 900; i++) {
-    const p: Vec3 = [rnd(-1.85, 1.85), rnd(-1.6, 1.6), rnd(-0.6, 0.9)];
+  for (let i = 0; i < 1100; i++) {
+    const p: Vec3 = [rnd(-1.95, 1.95), rnd(-1.6, 1.7), rnd(-0.6, 0.9)];
     const c = rand() < 0.55 ? PAL.dustA : PAL.dustB;
     col.put(col.pts, p, c.map((x) => x * rnd(0.45, 1.0)) as Vec3, norm([rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)]), rand(), 1.65);
   }
 
-  addGossamerConnections(col, 4400, PAL.thread, "horizontal");
+  addGossamerConnections(col, 4800, PAL.thread, "horizontal");
   return col;
 }
 
