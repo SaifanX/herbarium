@@ -7,6 +7,7 @@ import HerbariumCanvas from "@/components/herbarium/HerbariumCanvas";
 import BotanicalLetter from "@/components/herbarium/BotanicalLetter";
 import WaxSeal from "@/components/herbarium/WaxSeal";
 import { getSpecimenById } from "@/lib/herbarium/specimens";
+import { playWaxSealChime } from "@/lib/herbarium/chime";
 import {
   REACTIONS,
   getPaperTheme,
@@ -67,7 +68,9 @@ export default function GiftViewer({ slug }: GiftViewerProps) {
 
   const markOpened = useMutation(api.gifts.markOpened);
   const sendReply = useMutation(api.gifts.sendReply);
+  const replies = useQuery(api.gifts.getReplies, { slug });
 
+  const [activeFlowerIdx, setActiveFlowerIdx] = useState(0);
   const [sealBroken, setSealBroken] = useState(false);
   const [letterMinimized, setLetterMinimized] = useState(false);
   const [showThreads, setShowThreads] = useState(true);
@@ -140,7 +143,9 @@ export default function GiftViewer({ slug }: GiftViewerProps) {
     );
   }
 
-  const spec = getSpecimenById(gift.flowerId);
+  const flowerList = gift.flowerIds && gift.flowerIds.length > 0 ? gift.flowerIds : [gift.flowerId];
+  const activeFlowerId = flowerList[activeFlowerIdx % flowerList.length] || gift.flowerId;
+  const spec = getSpecimenById(activeFlowerId);
   const seal = getSealTheme(gift.sealColor);
   const paper = getPaperTheme(gift.paperTone);
 
@@ -155,11 +160,13 @@ export default function GiftViewer({ slug }: GiftViewerProps) {
       setSenderEnvelopePreview(false);
       return;
     }
+    if (gift.isScheduledLocked) return;
     if (gift.hasPasscode && !gift.unlocked) {
       setWrongPasscode(false);
       setSubmittedPasscode(passcodeInput);
       return;
     }
+    playWaxSealChime();
     setSealBroken(true);
     try {
       await markOpened({ slug: gift.slug, senderToken });
@@ -170,8 +177,10 @@ export default function GiftViewer({ slug }: GiftViewerProps) {
 
   const handleUnlockSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (gift.isScheduledLocked) return;
     setWrongPasscode(false);
     setSubmittedPasscode(passcodeInput);
+    playWaxSealChime();
     setSealBroken(true);
     try {
       await markOpened({ slug: gift.slug, senderToken });
@@ -192,7 +201,8 @@ export default function GiftViewer({ slug }: GiftViewerProps) {
       await sendReply({
         slug: gift.slug,
         replyNote: replyText.trim(),
-        replyReaction,
+        replyReaction: isSender ? undefined : replyReaction,
+        senderToken,
       });
       setReplyJustSent(true);
       setReplyText("");
@@ -260,8 +270,28 @@ export default function GiftViewer({ slug }: GiftViewerProps) {
         </div>
       </div>
 
-      {gift.replyNote ? (
-        <div className={`rounded-2xl border p-4 space-y-1 ${paper.innerBorderClass}`}>
+      {(replies && replies.length > 0) ? (
+        <div className={`rounded-xl border p-3.5 space-y-2.5 ${paper.innerBorderClass}`}>
+          <div className={`flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] ${paper.mutedClass}`}>
+            <Heart className="w-3 h-3 text-rose-400" />
+            <span>Keepsake Notes ({replies.length})</span>
+          </div>
+          {replies.map((r) => (
+            <div key={r._id} className="text-xs space-y-0.5">
+              <span className={`font-medium ${paper.titleClass}`}>{r.authorName}</span>
+              {r.reaction && (
+                <span className={`ml-1.5 text-[10px] uppercase tracking-wider ${paper.mutedClass}`}>
+                  · {r.reaction}
+                </span>
+              )}
+              <p className={`font-serif-botanical italic text-base leading-snug ${paper.bodyClass}`}>
+                &ldquo;{r.message}&rdquo;
+              </p>
+            </div>
+          ))}
+        </div>
+      ) : gift.replyNote ? (
+        <div className={`rounded-xl border p-3.5 space-y-1 ${paper.innerBorderClass}`}>
           <div className={`flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] ${paper.mutedClass}`}>
             <Heart className="w-3 h-3 text-rose-400" />
             <span>
@@ -277,52 +307,14 @@ export default function GiftViewer({ slug }: GiftViewerProps) {
           When {gift.recipientName} writes back, their note will appear here automatically.
         </p>
       )}
-    </div>
-  ) : gift.replyNote || replyJustSent ? (
-    <div className="space-y-1.5">
-      <div className={`flex items-center gap-1.5 text-[11px] uppercase tracking-[0.18em] ${paper.mutedClass}`}>
-        <Heart className="w-3.5 h-3.5 text-rose-400" />
-        <span>
-          Your Note Sent to {gift.senderName} ({gift.replyReaction || replyReaction})
-        </span>
-      </div>
-      {gift.replyNote && (
-        <p className={`font-serif-botanical italic text-lg ${paper.bodyClass}`}>
-          &ldquo;{gift.replyNote}&rdquo;
-        </p>
-      )}
-    </div>
-  ) : (
-    <form onSubmit={handleReplySubmit} className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className={`text-[11px] uppercase tracking-[0.16em] flex items-center gap-1.5 ${paper.mutedClass}`}>
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>Send a keepsake note back to {gift.senderName}</span>
-        </span>
-      </div>
 
-      <div className="flex flex-wrap gap-1.5">
-        {REACTIONS.map((r) => (
-          <button
-            key={r.id}
-            type="button"
-            onClick={() => setReplyReaction(r.id)}
-            className={`rounded-full border px-2.5 py-1 text-[11px] transition cursor-pointer ${
-              replyReaction === r.id ? paper.badgeClass : paper.pillInactiveClass
-            }`}
-          >
-            {r.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="flex flex-col sm:flex-row gap-2">
+      <form onSubmit={handleReplySubmit} className="flex flex-col sm:flex-row gap-2 pt-1">
         <input
           type="text"
           maxLength={1000}
           value={replyText}
           onChange={(e) => setReplyText(e.target.value)}
-          placeholder={`Write back to ${gift.senderName}...`}
+          placeholder={`Add a keepsake note for ${gift.recipientName}...`}
           className={`flex-1 rounded-xl border px-3.5 py-2 text-xs outline-none transition ${paper.inputClass}`}
         />
         <button
@@ -331,17 +323,89 @@ export default function GiftViewer({ slug }: GiftViewerProps) {
           className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-medium transition cursor-pointer shrink-0 ${paper.actionBtnClass}`}
         >
           <Send className="w-3.5 h-3.5" />
-          <span>{replySending ? "Sending..." : "Send Note"}</span>
+          <span>{replySending ? "Sending..." : "Reply"}</span>
         </button>
-      </div>
-      {replyError && <p className="text-[11px] text-rose-400">{replyError}</p>}
-    </form>
+      </form>
+    </div>
+  ) : (
+    <div className="space-y-3">
+      {replies && replies.length > 0 && (
+        <div className={`rounded-xl border p-3.5 space-y-2.5 ${paper.innerBorderClass}`}>
+          <div className={`flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] ${paper.mutedClass}`}>
+            <Heart className="w-3 h-3 text-rose-400" />
+            <span>Keepsake Notes ({replies.length})</span>
+          </div>
+          {replies.map((r) => (
+            <div key={r._id} className="text-xs space-y-0.5">
+              <span className={`font-medium ${paper.titleClass}`}>{r.authorName}</span>
+              {r.reaction && (
+                <span className={`ml-1.5 text-[10px] uppercase tracking-wider ${paper.mutedClass}`}>
+                  · {r.reaction}
+                </span>
+              )}
+              <p className={`font-serif-botanical italic text-base leading-snug ${paper.bodyClass}`}>
+                &ldquo;{r.message}&rdquo;
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+      {replyJustSent && (!replies || replies.length === 0) && (
+        <p className={`text-xs italic ${paper.mutedClass}`}>
+          Your note was sent to {gift.senderName}.
+        </p>
+      )}
+      <form onSubmit={handleReplySubmit} className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className={`text-[11px] uppercase tracking-[0.16em] flex items-center gap-1.5 ${paper.mutedClass}`}>
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Send a keepsake note back to {gift.senderName}</span>
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {REACTIONS.map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              onClick={() => setReplyReaction(r.id)}
+              className={`rounded-full border px-2.5 py-1 text-[11px] transition cursor-pointer ${
+                replyReaction === r.id ? paper.badgeClass : paper.pillInactiveClass
+              }`}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="text"
+            maxLength={1000}
+            value={replyText}
+            onChange={(e) => setReplyText(e.target.value)}
+            placeholder={`Write back to ${gift.senderName}...`}
+            className={`flex-1 rounded-xl border px-3.5 py-2 text-xs outline-none transition ${paper.inputClass}`}
+          />
+          <button
+            type="submit"
+            disabled={replySending}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-medium transition cursor-pointer shrink-0 ${paper.actionBtnClass}`}
+          >
+            <Send className="w-3.5 h-3.5" />
+            <span>{replySending ? "Sending..." : "Send Note"}</span>
+          </button>
+        </div>
+        {replyError && <p className="text-[11px] text-rose-400">{replyError}</p>}
+      </form>
+    </div>
   );
 
   return (
     <div className="relative w-full h-full">
       <HerbariumCanvas
         specimenId={spec.id}
+        petalTint={gift.petalTint}
         showThreads={showThreads}
         paused={paused}
         resetSignal={resetSignal}
@@ -487,7 +551,26 @@ export default function GiftViewer({ slug }: GiftViewerProps) {
                 </p>
               </div>
 
-              {gift.hasPasscode && !gift.unlocked && !isSender ? (
+              {gift.isScheduledLocked && !isSender ? (
+                <div className="rounded-2xl border border-amber-300/25 bg-amber-300/10 px-4 py-3 text-xs text-amber-100 space-y-1">
+                  <p className="font-medium uppercase tracking-[0.18em] text-[10px] text-amber-200">
+                    Scheduled Botanical Delivery
+                  </p>
+                  <p className="font-serif-botanical italic text-base">
+                    This wax seal will unlock on{" "}
+                    {gift.deliverAt
+                      ? new Date(gift.deliverAt).toLocaleString("en-US", {
+                          month: "long",
+                          day: "numeric",
+                          year: "numeric",
+                          hour: "numeric",
+                          minute: "2-digit",
+                        })
+                      : "the scheduled date"}
+                    .
+                  </p>
+                </div>
+              ) : gift.hasPasscode && !gift.unlocked && !isSender ? (
                 <form onSubmit={handleUnlockSubmit} className="space-y-2.5 pt-1">
                   {gift.passcodeHint && (
                     <p className="text-xs text-amber-200/85 italic">
@@ -553,10 +636,34 @@ export default function GiftViewer({ slug }: GiftViewerProps) {
         </div>
       )}
 
-      {/* Subtle hint when admiring the flower */}
+      {/* Subtle hint + multi-flower bouquet switcher when admiring the flower */}
       {isLetterVisible && letterMinimized && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
-          <div className="px-3.5 py-1.5 rounded-full bg-black/45 border border-white/10 backdrop-blur-md text-[11px] text-white/60 whitespace-nowrap">
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2">
+          {flowerList.length > 1 && (
+            <div className="herbarium-glass rounded-full p-1 flex items-center gap-1">
+              {flowerList.map((fId, idx) => {
+                const fSpec = getSpecimenById(fId);
+                const active = idx === activeFlowerIdx % flowerList.length;
+                return (
+                  <button
+                    key={`${fId}-${idx}`}
+                    type="button"
+                    onClick={() => setActiveFlowerIdx(idx)}
+                    className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] transition cursor-pointer ${
+                      active ? "bg-white/20 text-white" : "text-white/65 hover:text-white"
+                    }`}
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full"
+                      style={{ background: fSpec.dot }}
+                    />
+                    <span>{fSpec.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <div className="px-3.5 py-1.5 rounded-full bg-black/45 border border-white/10 backdrop-blur-md text-[11px] text-white/60 whitespace-nowrap pointer-events-none">
             Move cursor across petals · Drag to orbit · Click &ldquo;Read Letter&rdquo; anytime
           </div>
         </div>

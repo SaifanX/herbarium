@@ -7,6 +7,7 @@ import { SPECIMENS, getSpecimenById } from "@/lib/herbarium/specimens";
 import {
   OCCASIONS,
   PAPER_THEMES,
+  PETAL_TINTS,
   SEAL_THEMES,
   saveSentGift,
   SavedSentGift,
@@ -43,6 +44,8 @@ export default function GiftComposerModal({
   const createGift = useMutation(api.gifts.createGift);
 
   const [flowerId, setFlowerId] = useState(initialFlowerId);
+  const [flowerIds, setFlowerIds] = useState<string[]>([initialFlowerId]);
+  const [petalTint, setPetalTint] = useState("natural");
   const [recipientName, setRecipientName] = useState("");
   const [recipientRelation, setRecipientRelation] = useState("");
   const [senderName, setSenderName] = useState("");
@@ -56,6 +59,7 @@ export default function GiftComposerModal({
   const [usePasscode, setUsePasscode] = useState(false);
   const [passcode, setPasscode] = useState("");
   const [passcodeHint, setPasscodeHint] = useState("");
+  const [deliverAtInput, setDeliverAtInput] = useState("");
 
   const [previewMode, setPreviewMode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -66,6 +70,7 @@ export default function GiftComposerModal({
   useEffect(() => {
     if (open && !createdSlug) {
       setFlowerId(initialFlowerId);
+      setFlowerIds([initialFlowerId]);
     }
   }, [open, initialFlowerId, createdSlug]);
 
@@ -73,9 +78,25 @@ export default function GiftComposerModal({
 
   const spec = getSpecimenById(flowerId);
 
-  const handleFlowerChange = (id: string) => {
-    setFlowerId(id);
-    onSelectFlower(id);
+  const handleFlowerToggle = (id: string) => {
+    setFlowerIds((prev) => {
+      if (prev.includes(id)) {
+        if (prev.length === 1) return prev;
+        const next = prev.filter((item) => item !== id);
+        setFlowerId(next[0]);
+        onSelectFlower(next[0]);
+        return next;
+      }
+      if (prev.length >= 3) {
+        const next = [...prev.slice(1), id];
+        setFlowerId(id);
+        onSelectFlower(id);
+        return next;
+      }
+      setFlowerId(id);
+      onSelectFlower(id);
+      return [...prev, id];
+    });
   };
 
   const resetForm = () => {
@@ -115,8 +136,13 @@ export default function GiftComposerModal({
 
     setSubmitting(true);
     try {
+      const deliverAtMs = deliverAtInput
+        ? new Date(deliverAtInput).getTime()
+        : undefined;
       const result = await createGift({
         flowerId,
+        flowerIds,
+        petalTint,
         recipientName: recipientName.trim(),
         recipientRelation: recipientRelation.trim() || undefined,
         senderName: senderName.trim(),
@@ -129,6 +155,7 @@ export default function GiftComposerModal({
         showThreads,
         passcode: usePasscode ? passcode.trim() : undefined,
         passcodeHint: usePasscode && passcodeHint.trim() ? passcodeHint.trim() : undefined,
+        deliverAt: deliverAtMs && !Number.isNaN(deliverAtMs) ? deliverAtMs : undefined,
       });
 
       const updated = saveSentGift({
@@ -313,19 +340,24 @@ export default function GiftComposerModal({
         ) : (
           /* Composer Form */
           <form onSubmit={handleSubmit} className="p-5 sm:p-7 space-y-5">
-            {/* 1. Flower Specimen Picker */}
+            {/* 1. Flower Specimen Picker (up to 3 for a bouquet) */}
             <div className="space-y-2">
-              <label className="block text-[11px] uppercase tracking-[0.18em] text-white/50">
-                1 · Choose the Flower to Give
-              </label>
+              <div className="flex items-center justify-between">
+                <label className="block text-[11px] uppercase tracking-[0.18em] text-white/50">
+                  1 · Choose Flowers (up to 3 for a bouquet)
+                </label>
+                <span className="text-[10px] font-mono text-white/40">
+                  {flowerIds.length} / 3 selected
+                </span>
+              </div>
               <div className="flex flex-wrap gap-1.5">
                 {SPECIMENS.map((s) => {
-                  const selected = s.id === flowerId;
+                  const selected = flowerIds.includes(s.id);
                   return (
                     <button
                       key={s.id}
                       type="button"
-                      onClick={() => handleFlowerChange(s.id)}
+                      onClick={() => handleFlowerToggle(s.id)}
                       className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs transition cursor-pointer ${
                         selected
                           ? "border-white/45 bg-white/15 text-white shadow-[0_0_16px_rgba(255,255,255,0.12)]"
@@ -344,6 +376,31 @@ export default function GiftComposerModal({
               <p className="text-[11px] text-white/45 italic font-serif-botanical">
                 Symbolism: {spec.symbolism}
               </p>
+
+              {/* Petal Aura Tint */}
+              <div className="pt-1 flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] uppercase tracking-[0.16em] text-white/45 mr-1">
+                  Aura Tint:
+                </span>
+                {PETAL_TINTS.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setPetalTint(t.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition cursor-pointer ${
+                      petalTint === t.id
+                        ? "border-white/45 bg-white/15 text-white"
+                        : "border-white/10 bg-white/[0.03] text-white/55 hover:text-white"
+                    }`}
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full"
+                      style={{ background: t.dot }}
+                    />
+                    <span>{t.label}</span>
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* 2. Recipient & Sender Details */}
@@ -570,6 +627,18 @@ export default function GiftComposerModal({
                   />
                 </div>
               )}
+
+              <div className="sm:col-span-2 pt-2 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <span className="text-[11px] uppercase tracking-[0.16em] text-white/50">
+                  Schedule Delivery (Optional)
+                </span>
+                <input
+                  type="datetime-local"
+                  value={deliverAtInput}
+                  onChange={(e) => setDeliverAtInput(e.target.value)}
+                  className="rounded-xl border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs text-white/85 outline-none focus:border-white/40"
+                />
+              </div>
             </div>
 
             {error && (

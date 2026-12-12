@@ -185,6 +185,14 @@ export const REACTIONS = [
   { id: "Heartfelt", label: "Forever Cherished" },
 ];
 
+export const PETAL_TINTS = [
+  { id: "natural", label: "Natural", dot: "#e4e4e7" },
+  { id: "moonlight-gold", label: "Moonlight Gold", dot: "#fde68a" },
+  { id: "twilight-rose", label: "Twilight Rose", dot: "#fda4af" },
+  { id: "celadon-mist", label: "Celadon Mist", dot: "#6ee7b7" },
+  { id: "starlight-blue", label: "Starlight Blue", dot: "#7dd3fc" },
+];
+
 export interface SavedSentGift {
   slug: string;
   senderToken?: string;
