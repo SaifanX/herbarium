@@ -6,7 +6,7 @@ import GiftComposerModal from "@/components/herbarium/GiftComposerModal";
 import SentBouquetsDrawer from "@/components/herbarium/SentBouquetsDrawer";
 import { SPECIMENS, getSpecimenById } from "@/lib/herbarium/specimens";
 import { loadSavedSentGifts, SavedSentGift } from "@/components/herbarium/theme";
-import { Feather, Send } from "lucide-react";
+import { Feather, Send, Star } from "lucide-react";
 
 export default function HerbariumStudio() {
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -173,6 +173,18 @@ export default function HerbariumStudio() {
         >
           Hide
         </button>
+
+        <a
+          href="https://github.com/SaifanX/herbarium"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="herbarium-glass px-2.5 py-1.5 rounded-full text-[11px] text-white/80 hover:text-amber-200 hover:bg-white/10 transition inline-flex items-center gap-1.5"
+          title="Star Herbarium on GitHub"
+          aria-label="Star Herbarium on GitHub"
+        >
+          <Star className="w-3 h-3 text-amber-300/90" />
+          <span className="hidden sm:inline">Star</span>
+        </a>
       </div>
 
       {/* Restore UI Button */}
