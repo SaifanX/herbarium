@@ -10,7 +10,16 @@ import SentBouquetsDrawer from "@/components/herbarium/SentBouquetsDrawer";
 import AuthModal from "@/components/herbarium/AuthModal";
 import { SPECIMENS, getSpecimenById } from "@/lib/herbarium/specimens";
 import { loadSavedSentGifts, PETAL_TINTS, SavedSentGift } from "@/components/herbarium/theme";
-import { Feather, Send, Star, User, X } from "lucide-react";
+import { ExternalLink, Feather, Send, Star, User, X } from "lucide-react";
+
+const SAIFAN_LINKS = [
+  { label: "Portfolio", href: "https://saifan.dev" },
+  { label: "GitHub", href: "https://github.com/SaifanX" },
+  { label: "AirGuard", href: "https://airguard-1.netlify.app" },
+  { label: "Strategos", href: "https://strategos1.netlify.app" },
+  { label: "BBIE", href: "https://bbie-ai4bharat.netlify.app" },
+  { label: "WhiteCell", href: "https://whitecellprotocol.vly.site" },
+];
 
 interface StudioUserState {
   currentUser: { id: string; username: string } | null | undefined;
@@ -59,6 +68,7 @@ function HerbariumStudioInner({
   const [sentDrawerOpen, setSentDrawerOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [previewNoticeOpen, setPreviewNoticeOpen] = useState(false);
+  const [linksOpen, setLinksOpen] = useState(false);
   const [savedGifts, setSavedGifts] = useState<SavedSentGift[]>([]);
 
   useEffect(() => {
@@ -304,6 +314,40 @@ function HerbariumStudioInner({
         <div className="px-3.5 py-1.5 rounded-full bg-black/45 border border-white/10 backdrop-blur-md text-[11px] sm:text-xs text-white/60 whitespace-nowrap tracking-wide">
           move cursor over the petals · drag to spin · scroll to zoom
         </div>
+      </div>
+
+      {/* Creator Backlinks Popover (bottom-left, subtle) */}
+      <div
+        className={`fixed bottom-4 left-4 sm:bottom-6 sm:left-7 z-20 hidden lg:flex flex-col items-start gap-2 transition-all duration-500 ${
+          hudHidden ? "opacity-0 pointer-events-none translate-y-2" : "opacity-100 translate-y-0"
+        }`}
+      >
+        {linksOpen && (
+          <div className="herbarium-glass rounded-2xl p-2.5 w-44 space-y-1 text-[11px]">
+            <p className="px-2 py-1 text-[10px] uppercase tracking-[0.16em] text-white/40">
+              Made by Saifan
+            </p>
+            {SAIFAN_LINKS.map((item) => (
+              <a
+                key={item.href}
+                href={item.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-between rounded-xl px-2 py-1.5 text-white/75 hover:bg-white/10 hover:text-white transition"
+              >
+                <span>{item.label}</span>
+                <ExternalLink className="w-3 h-3 text-white/40" />
+              </a>
+            ))}
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setLinksOpen((v) => !v)}
+          className="herbarium-glass px-3 py-1.5 rounded-full text-[11px] text-white/60 hover:text-white transition cursor-pointer"
+        >
+          by Saifan
+        </button>
       </div>
 
       {/* Bottom Flower Library Selector Dock */}

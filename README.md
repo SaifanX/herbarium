@@ -1,6 +1,8 @@
 # Herbarium 🌸
 
-So this started as a little WebGL flower experiment I was messing around with, and I ended up turning it into a full-stack app where you can actually pick a 3D flower, write a personal letter to someone, seal it, and send them a private link.
+**Live:** [https://herbarium-1.netlify.app/](https://herbarium-1.netlify.app/)
+
+So this started as a little WebGL flower experiment I was messing around with, and I ended up turning it into a full-stack app where you can actually pick a 3D flower (or build a hand-tied bouquet), write a personal letter to someone, seal it, and send them a private link.
 
 Instead of sending a boring text or a generic e-card, whoever you send the link to gets a full-screen 3D point-cloud flower that reacts to their mouse/touch, plus an envelope with a wax seal they have to break open to read your note.
 
@@ -50,3 +52,9 @@ Instead of sending a boring text or a generic e-card, whoever you send the link 
 
 - Cursor movement creates a subtle breeze across the petals; drag to orbit and scroll to zoom.
 - Keyboard shortcuts on the main page: `Space` (pause), `H` (hide UI), `1`–`7` or `ArrowLeft` / `ArrowRight` (switch flowers).
+
+## More by Saifan
+
+- Portfolio: [saifan.dev](https://saifan.dev)
+- GitHub: [github.com/SaifanX](https://github.com/SaifanX)
+- Other projects: [AirGuard](https://airguard-1.netlify.app) · [Strategos](https://strategos1.netlify.app) · [BBIE](https://bbie-ai4bharat.netlify.app) · [WhiteCell](https://whitecellprotocol.vly.site)

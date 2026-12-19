@@ -23,6 +23,7 @@ export async function generateMetadata({
       return {
         title,
         description,
+        robots: { index: false, follow: false },
         openGraph: { title, description, type: "website" },
         twitter: { card: "summary", title, description },
       };
@@ -36,6 +37,7 @@ export async function generateMetadata({
     return {
       title,
       description,
+      robots: { index: false, follow: false },
       openGraph: {
         title,
         description,
@@ -50,6 +52,7 @@ export async function generateMetadata({
   } catch {
     return {
       title: "A Botanical Letter — Herbarium",
+      robots: { index: false, follow: false },
     };
   }
 }
