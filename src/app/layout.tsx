@@ -17,9 +17,9 @@ const cormorant = Cormorant_Garamond({
 });
 
 export const metadata: Metadata = {
-  title: "Herbarium — Interactive WebGL Botanical Library & Flower Letters",
+  title: "Herbarium — 3D Flowers & Sealed Letters",
   description:
-    "Explore interactive 3D point-cloud botanical specimens and send a wax-sealed letter with virtual flowers to someone special.",
+    "A little WebGL flower project where you can spin 3D blooms, write a note, seal it in wax, and send someone a private link.",
 };
 
 export default function RootLayout({

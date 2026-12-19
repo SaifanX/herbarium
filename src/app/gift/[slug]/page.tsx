@@ -17,9 +17,22 @@ export async function generateMetadata({
         title: "Bouquet Not Found — Herbarium",
       };
     }
+    if (gift.isScheduledLocked || gift.isRevoked) {
+      const title = `A Sealed Bouquet for ${gift.recipientName} — Herbarium`;
+      const description = `${gift.senderName} sent a botanical letter to ${gift.recipientName}.`;
+      return {
+        title,
+        description,
+        openGraph: { title, description, type: "website" },
+        twitter: { card: "summary", title, description },
+      };
+    }
+    const flowerNames = (gift.flowerIds || [gift.flowerId])
+      .map((id) => getSpecimenById(id).name)
+      .join(" & ");
     const spec = getSpecimenById(gift.flowerId);
-    const title = `${spec.name} for ${gift.recipientName} — Herbarium`;
-    const description = `${gift.senderName} sent ${gift.recipientName} a wax-sealed ${gift.occasion.toLowerCase()} letter with ${spec.name} (${spec.latin}).`;
+    const title = `${flowerNames} for ${gift.recipientName} — Herbarium`;
+    const description = `${gift.senderName} sent ${gift.recipientName} a wax-sealed ${gift.occasion.toLowerCase()} letter with ${flowerNames} (${spec.latin}).`;
     return {
       title,
       description,

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useMutation } from "convex/react";
+import { useState, useEffect, useRef } from "react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { SPECIMENS, getSpecimenById } from "@/lib/herbarium/specimens";
 import {
@@ -9,6 +9,9 @@ import {
   PAPER_THEMES,
   PETAL_TINTS,
   SEAL_THEMES,
+  clearLetterDraft,
+  loadLetterDraft,
+  saveLetterDraft,
   saveSentGift,
   SavedSentGift,
 } from "@/components/herbarium/theme";
@@ -18,7 +21,9 @@ import {
   Check,
   Copy,
   Eye,
+  KeyRound,
   Lock,
+  RotateCcw,
   Send,
   Sparkles,
   X,
@@ -30,18 +35,36 @@ interface GiftComposerModalProps {
   open: boolean;
   initialFlowerId: string;
   onSelectFlower: (flowerId: string) => void;
+  onBouquetPreviewChange?: (flowerIds: string[], petalTint: string) => void;
   onClose: () => void;
   onCreated?: (saved: SavedSentGift[]) => void;
+}
+
+function getLocalDatetimeMin(): string {
+  const d = new Date(Date.now() + 60_000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 export default function GiftComposerModal({
   open,
   initialFlowerId,
   onSelectFlower,
+  onBouquetPreviewChange,
   onClose,
   onCreated,
 }: GiftComposerModalProps) {
   const createGift = useMutation(api.gifts.createGift);
+  const currentUser = useQuery(api.users.currentUser);
+  const cloudDraft = useQuery(
+    api.drafts.getMyDraft,
+    currentUser ? {} : "skip"
+  );
+  const saveCloudDraft = useMutation(api.drafts.saveDraft);
+  const clearCloudDraft = useMutation(api.drafts.clearDraft);
+  const cloudHydratedRef = useRef(false);
+  const wasOpenRef = useRef(false);
+  const [cloudSaveState, setCloudSaveState] = useState<"idle" | "saving" | "saved">("idle");
 
   const [flowerId, setFlowerId] = useState(initialFlowerId);
   const [flowerIds, setFlowerIds] = useState<string[]>([initialFlowerId]);
@@ -52,7 +75,7 @@ export default function GiftComposerModal({
   const [occasion, setOccasion] = useState("Just Because");
   const [letterTitle, setLetterTitle] = useState("");
   const [letterBody, setLetterBody] = useState("");
-  const [signature, setSignature] = useState("Always with warmth,");
+  const [signature, setSignature] = useState("Take care,");
   const [sealColor, setSealColor] = useState("crimson");
   const [paperTone, setPaperTone] = useState("parchment");
   const [showThreads, setShowThreads] = useState(true);
@@ -65,52 +88,191 @@ export default function GiftComposerModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createdSlug, setCreatedSlug] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [createdSenderToken, setCreatedSenderToken] = useState<string | null>(null);
+  const [createdLinkedToAccount, setCreatedLinkedToAccount] = useState(false);
+  const [copied, setCopied] = useState<"recipient" | "sender" | null>(null);
+  const [draftHydrated, setDraftHydrated] = useState(false);
 
+  // Hydrate draft: prefer Convex cloud draft when signed in; otherwise fall back to guest localStorage
   useEffect(() => {
-    if (open && !createdSlug) {
+    if (currentUser === undefined) return; // still loading auth state
+    if (currentUser) {
+      if (cloudDraft === undefined) return; // waiting for cloud draft query
+      if (!cloudHydratedRef.current) {
+        cloudHydratedRef.current = true;
+        if (cloudDraft) {
+          if (cloudDraft.flowerIds.length > 0) {
+            setFlowerIds(cloudDraft.flowerIds);
+            setFlowerId(cloudDraft.flowerIds[0]);
+          }
+          setPetalTint(cloudDraft.petalTint || "natural");
+          setRecipientName(cloudDraft.recipientName);
+          setRecipientRelation(cloudDraft.recipientRelation);
+          setSenderName(cloudDraft.senderName);
+          setOccasion(cloudDraft.occasion || "Just Because");
+          setLetterTitle(cloudDraft.letterTitle);
+          setLetterBody(cloudDraft.letterBody);
+          setSignature(cloudDraft.signature || "Always with warmth,");
+          setSealColor(cloudDraft.sealColor || "crimson");
+          setPaperTone(cloudDraft.paperTone || "parchment");
+          setShowThreads(cloudDraft.showThreads);
+          if (cloudDraft.deliverAtInput) setDeliverAtInput(cloudDraft.deliverAtInput);
+        }
+        setDraftHydrated(true);
+      }
+      return;
+    }
+
+    // Guest fallback: localStorage draft
+    cloudHydratedRef.current = false;
+    if (!draftHydrated) {
+      const draft = loadLetterDraft();
+      if (draft) {
+        if (Array.isArray(draft.flowerIds) && draft.flowerIds.length > 0) {
+          setFlowerIds(draft.flowerIds);
+          setFlowerId(draft.flowerIds[0]);
+        }
+        if (draft.petalTint) setPetalTint(draft.petalTint);
+        if (draft.recipientName) setRecipientName(draft.recipientName);
+        if (draft.recipientRelation) setRecipientRelation(draft.recipientRelation);
+        if (draft.senderName) setSenderName(draft.senderName);
+        if (draft.occasion) setOccasion(draft.occasion);
+        if (draft.letterTitle) setLetterTitle(draft.letterTitle);
+        if (draft.letterBody) setLetterBody(draft.letterBody);
+        if (draft.signature) setSignature(draft.signature);
+        if (draft.sealColor) setSealColor(draft.sealColor);
+        if (draft.paperTone) setPaperTone(draft.paperTone);
+        if (typeof draft.showThreads === "boolean") setShowThreads(draft.showThreads);
+      }
+      setDraftHydrated(true);
+    }
+  }, [currentUser, cloudDraft, draftHydrated]);
+
+  // Only seed the initial flower when the modal transitions from closed -> open
+  useEffect(() => {
+    const justOpened = open && !wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (justOpened && !createdSlug && !letterBody.trim() && !recipientName.trim() && flowerIds.length <= 1) {
       setFlowerId(initialFlowerId);
       setFlowerIds([initialFlowerId]);
     }
-  }, [open, initialFlowerId, createdSlug]);
+  }, [open, initialFlowerId, createdSlug, letterBody, recipientName, flowerIds.length]);
+
+  // Auto-save letter draft: Convex cloud when signed in (debounced), localStorage only for guests
+  useEffect(() => {
+    if (!draftHydrated || createdSlug || currentUser === undefined) return;
+    if (currentUser) {
+      setCloudSaveState("saving");
+      const timer = setTimeout(() => {
+        saveCloudDraft({
+          flowerIds,
+          petalTint,
+          recipientName,
+          recipientRelation,
+          senderName,
+          occasion,
+          letterTitle,
+          letterBody,
+          signature,
+          sealColor,
+          paperTone,
+          showThreads,
+          deliverAtInput: deliverAtInput || undefined,
+        })
+          .then(() => setCloudSaveState("saved"))
+          .catch(() => setCloudSaveState("idle"));
+      }, 700);
+      return () => clearTimeout(timer);
+    }
+
+    saveLetterDraft({
+      flowerIds,
+      petalTint,
+      recipientName,
+      recipientRelation,
+      senderName,
+      occasion,
+      letterTitle,
+      letterBody,
+      signature,
+      sealColor,
+      paperTone,
+      showThreads,
+    });
+  }, [
+    draftHydrated,
+    createdSlug,
+    currentUser,
+    saveCloudDraft,
+    flowerIds,
+    petalTint,
+    recipientName,
+    recipientRelation,
+    senderName,
+    occasion,
+    letterTitle,
+    letterBody,
+    signature,
+    sealColor,
+    paperTone,
+    showThreads,
+    deliverAtInput,
+  ]);
+
+  // Sync live bouquet & tint to the background 3D studio canvas while composing
+  useEffect(() => {
+    if (open) {
+      onBouquetPreviewChange?.(flowerIds, petalTint);
+    }
+  }, [open, flowerIds, petalTint, onBouquetPreviewChange]);
 
   if (!open) return null;
 
   const spec = getSpecimenById(flowerId);
 
   const handleFlowerToggle = (id: string) => {
-    setFlowerIds((prev) => {
-      if (prev.includes(id)) {
-        if (prev.length === 1) return prev;
-        const next = prev.filter((item) => item !== id);
-        setFlowerId(next[0]);
-        onSelectFlower(next[0]);
-        return next;
-      }
-      if (prev.length >= 3) {
-        const next = [...prev.slice(1), id];
-        setFlowerId(id);
-        onSelectFlower(id);
-        return next;
-      }
-      setFlowerId(id);
-      onSelectFlower(id);
-      return [...prev, id];
-    });
+    let next: string[];
+    let focusId: string;
+    if (flowerIds.includes(id)) {
+      if (flowerIds.length === 1) return;
+      next = flowerIds.filter((item) => item !== id);
+      focusId = next[0];
+    } else if (flowerIds.length >= 3) {
+      next = [...flowerIds.slice(1), id];
+      focusId = id;
+    } else {
+      next = [...flowerIds, id];
+      focusId = id;
+    }
+    setFlowerIds(next);
+    setFlowerId(focusId);
+    onSelectFlower(focusId);
   };
 
   const resetForm = () => {
+    clearLetterDraft();
+    if (currentUser) {
+      clearCloudDraft().catch(() => {});
+    }
     setCreatedSlug(null);
+    setCreatedSenderToken(null);
+    setCreatedLinkedToAccount(false);
+    setCloudSaveState("idle");
+    setFlowerId(initialFlowerId);
+    setFlowerIds([initialFlowerId]);
+    setPetalTint("natural");
     setRecipientName("");
     setRecipientRelation("");
+    setOccasion("Just Because");
     setLetterTitle("");
     setLetterBody("");
     setPasscode("");
     setPasscodeHint("");
     setUsePasscode(false);
+    setDeliverAtInput("");
     setPreviewMode(false);
     setError(null);
-    setCopied(false);
+    setCopied(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -134,11 +296,16 @@ export default function GiftComposerModal({
       return;
     }
 
+    const deliverAtMs = deliverAtInput
+      ? new Date(deliverAtInput).getTime()
+      : undefined;
+    if (deliverAtMs && (Number.isNaN(deliverAtMs) || deliverAtMs <= Date.now())) {
+      setError("Scheduled delivery time must be in the future, or clear it to deliver now.");
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const deliverAtMs = deliverAtInput
-        ? new Date(deliverAtInput).getTime()
-        : undefined;
       const result = await createGift({
         flowerId,
         flowerIds,
@@ -155,18 +322,27 @@ export default function GiftComposerModal({
         showThreads,
         passcode: usePasscode ? passcode.trim() : undefined,
         passcodeHint: usePasscode && passcodeHint.trim() ? passcodeHint.trim() : undefined,
-        deliverAt: deliverAtMs && !Number.isNaN(deliverAtMs) ? deliverAtMs : undefined,
+        deliverAt: deliverAtMs,
       });
 
-      const updated = saveSentGift({
-        slug: result.slug,
-        senderToken: result.senderToken,
-        recipientName: recipientName.trim(),
-        flowerId,
-        occasion: occasion.trim() || "Just Because",
-        createdAt: Date.now(),
-      });
-      onCreated?.(updated);
+      clearLetterDraft();
+      if (result.linkedToAccount) {
+        clearCloudDraft().catch(() => {});
+      } else {
+        const updated = saveSentGift({
+          slug: result.slug,
+          senderToken: result.senderToken,
+          recipientName: recipientName.trim(),
+          flowerId,
+          flowerIds,
+          petalTint,
+          occasion: occasion.trim() || "Just Because",
+          createdAt: Date.now(),
+        });
+        onCreated?.(updated);
+      }
+      setCreatedLinkedToAccount(Boolean(result.linkedToAccount));
+      setCreatedSenderToken(result.senderToken);
       setCreatedSlug(result.slug);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not seal your bouquet.");
@@ -182,12 +358,16 @@ export default function GiftComposerModal({
       ? `/gift/${createdSlug}`
       : "";
 
-  const handleCopy = async () => {
-    if (!shareUrl) return;
+  const senderRecoveryUrl =
+    shareUrl && createdSenderToken ? `${shareUrl}?key=${createdSenderToken}` : "";
+
+  const handleCopy = async (kind: "recipient" | "sender") => {
+    const url = kind === "sender" ? senderRecoveryUrl : shareUrl;
+    if (!url) return;
     try {
-      await navigator.clipboard.writeText(shareUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2400);
+      await navigator.clipboard.writeText(url);
+      setCopied(kind);
+      setTimeout(() => setCopied(null), 2400);
     } catch {
       // Fallback ignored
     }
@@ -219,7 +399,7 @@ export default function GiftComposerModal({
             />
             <div>
               <h2 className="font-serif-botanical text-xl sm:text-2xl text-white leading-none">
-                {createdSlug ? "Bouquet Sealed & Ready" : "Write a Botanical Letter"}
+                {createdSlug ? "Sealed & ready to send" : "Write a flower letter"}
               </h2>
               <p className="text-[11px] text-white/45 mt-1">
                 {createdSlug
@@ -231,14 +411,25 @@ export default function GiftComposerModal({
 
           <div className="flex items-center gap-2">
             {!createdSlug && (
-              <button
-                type="button"
-                onClick={() => setPreviewMode((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-[11px] text-white/80 hover:bg-white/10 hover:text-white transition cursor-pointer"
-              >
-                <Eye className="w-3.5 h-3.5" />
-                <span>{previewMode ? "Edit" : "Preview Letter"}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  title="Reset letter draft"
+                  className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[11px] text-white/55 hover:bg-white/10 hover:text-white transition cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span className="hidden sm:inline">Reset</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode((v) => !v)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-[11px] text-white/80 hover:bg-white/10 hover:text-white transition cursor-pointer"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>{previewMode ? "Edit" : "Preview Letter"}</span>
+                </button>
+              </>
             )}
             <button
               type="button"
@@ -265,7 +456,9 @@ export default function GiftComposerModal({
                 {spec.name} for {recipientName}
               </h3>
               <p className="text-xs text-white/60 max-w-md mt-2 leading-relaxed">
-                Share this link with {recipientName}. Your browser automatically keeps a private sender key so when you open the link or check &ldquo;Sent&rdquo;, you see live read receipts and their reply without triggering an open yourself.
+                {createdLinkedToAccount
+                  ? `Share this link with ${recipientName}. This bouquet is linked directly to your Herbarium cloud account — no browser storage or key link needed across devices.`
+                  : `Share this link with ${recipientName}. Your browser keeps a private sender key so you can check read receipts and replies without triggering an open yourself.`}
               </p>
             </div>
 
@@ -279,13 +472,35 @@ export default function GiftComposerModal({
               />
               <button
                 type="button"
-                onClick={handleCopy}
+                onClick={() => handleCopy("recipient")}
                 className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white text-zinc-950 font-medium px-4 py-2 text-xs hover:bg-zinc-200 transition cursor-pointer shrink-0"
               >
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copied ? "Copied Link" : "Copy Recipient Link"}</span>
+                {copied === "recipient" ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copied === "recipient" ? "Copied Link" : "Copy Recipient Link"}</span>
               </button>
             </div>
+
+            {!createdLinkedToAccount && senderRecoveryUrl && (
+              <div className="rounded-2xl border border-amber-300/15 bg-amber-300/[0.04] p-3 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 text-left">
+                <div className="px-1">
+                  <p className="text-[10px] uppercase tracking-[0.18em] text-amber-200/80 font-medium flex items-center gap-1.5">
+                    <KeyRound className="w-3 h-3" />
+                    <span>Private Sender Key Link (Keep for yourself)</span>
+                  </p>
+                  <p className="text-[11px] text-white/45 mt-0.5">
+                    Open on any device to edit before opening, track views, or reply.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCopy("sender")}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-200/25 bg-amber-200/10 text-amber-100 font-medium px-3.5 py-2 text-xs hover:bg-amber-200/20 transition cursor-pointer shrink-0"
+                >
+                  {copied === "sender" ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copied === "sender" ? "Copied Key Link" : "Copy Sender Link"}</span>
+                </button>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
               <Link
@@ -309,6 +524,7 @@ export default function GiftComposerModal({
           <div className="p-4 sm:p-7 space-y-5">
             <BotanicalLetter
               flowerId={flowerId}
+              flowerIds={flowerIds}
               recipientName={recipientName.trim() || "Someone Special"}
               recipientRelation={recipientRelation.trim() || undefined}
               senderName={senderName.trim() || "Your Name"}
@@ -632,12 +848,24 @@ export default function GiftComposerModal({
                 <span className="text-[11px] uppercase tracking-[0.16em] text-white/50">
                   Schedule Delivery (Optional)
                 </span>
-                <input
-                  type="datetime-local"
-                  value={deliverAtInput}
-                  onChange={(e) => setDeliverAtInput(e.target.value)}
-                  className="rounded-xl border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs text-white/85 outline-none focus:border-white/40"
-                />
+                <div className="flex items-center gap-2">
+                  <input
+                    type="datetime-local"
+                    min={getLocalDatetimeMin()}
+                    value={deliverAtInput}
+                    onChange={(e) => setDeliverAtInput(e.target.value)}
+                    className="rounded-xl border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs text-white/85 outline-none focus:border-white/40"
+                  />
+                  {deliverAtInput && (
+                    <button
+                      type="button"
+                      onClick={() => setDeliverAtInput("")}
+                      className="rounded-full border border-white/15 px-2.5 py-1 text-[10px] text-white/60 hover:text-white transition cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -650,7 +878,15 @@ export default function GiftComposerModal({
             <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
               <p className="text-[11px] text-white/40 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-white/50" />
-                <span>Stored in Convex · Private sender key saved here</span>
+                <span>
+                  {currentUser
+                    ? cloudSaveState === "saving"
+                      ? "Saving draft to Convex..."
+                      : cloudSaveState === "saved"
+                      ? "Draft synced to Convex cloud"
+                      : `Signed in as ${currentUser.username} · Cloud sync active`
+                    : "Guest mode · Saved in this browser until you sign in"}
+                </span>
               </p>
 
               <button

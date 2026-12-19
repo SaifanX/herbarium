@@ -1,4 +1,6 @@
+import { getAuthUserId } from "@convex-dev/auth/server";
 import { mutation, query } from "./_generated/server";
+import { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 
 const VALID_FLOWERS = new Set([
@@ -60,8 +62,95 @@ function makeSenderToken(): string {
     .join("");
 }
 
+function sanitizeBouquet(flowerId: string, flowerIds?: string[]): string[] {
+  const cleaned = (flowerIds || [flowerId])
+    .filter((id) => VALID_FLOWERS.has(id))
+    .slice(0, 3);
+  return cleaned.length > 0
+    ? cleaned
+    : [VALID_FLOWERS.has(flowerId) ? flowerId : "white-lilies"];
+}
+
+async function resolveGiftAccess(
+  gift: {
+    senderId?: Id<"users">;
+    senderToken?: string;
+    deliverAt?: number;
+    passcodeHash?: string;
+    revokedAt?: number;
+  },
+  args: { senderToken?: string; passcodeAttempt?: string },
+  userId: Id<"users"> | null,
+  now: number
+) {
+  const isAccountSender = Boolean(userId && gift.senderId && userId === gift.senderId);
+  const isTokenSender = Boolean(
+    gift.senderToken && args.senderToken && args.senderToken === gift.senderToken
+  );
+  const isSender = isAccountSender || isTokenSender;
+  const isRevoked = Boolean(gift.revokedAt);
+  const isScheduledLocked = Boolean(gift.deliverAt && gift.deliverAt > now && !isSender);
+  const hasPasscode = Boolean(gift.passcodeHash);
+  let unlocked = (!hasPasscode && !isScheduledLocked && !isRevoked) || isSender;
+
+  if (
+    !isScheduledLocked &&
+    !isRevoked &&
+    hasPasscode &&
+    !unlocked &&
+    args.passcodeAttempt &&
+    args.passcodeAttempt.trim()
+  ) {
+    const attemptHash = await hashPasscode(args.passcodeAttempt);
+    if (attemptHash === gift.passcodeHash) {
+      unlocked = true;
+    }
+  }
+
+  return { isSender, isAccountSender, isRevoked, isScheduledLocked, hasPasscode, unlocked };
+}
+
+function toSummary(gift: {
+  slug: string;
+  flowerId: string;
+  flowerIds?: string[];
+  petalTint?: string;
+  recipientName: string;
+  senderName: string;
+  occasion: string;
+  sealColor: string;
+  deliverAt?: number;
+  openedAt?: number;
+  openCount: number;
+  replyNote?: string;
+  replyReaction?: string;
+  repliedAt?: number;
+  revokedAt?: number;
+  createdAt: number;
+}) {
+  return {
+    slug: gift.slug,
+    flowerId: gift.flowerId,
+    flowerIds: gift.flowerIds,
+    petalTint: gift.petalTint,
+    recipientName: gift.recipientName,
+    senderName: gift.senderName,
+    occasion: gift.occasion,
+    sealColor: gift.sealColor,
+    deliverAt: gift.deliverAt,
+    openedAt: gift.openedAt,
+    openCount: gift.openCount,
+    replyNote: gift.replyNote,
+    replyReaction: gift.replyReaction,
+    repliedAt: gift.repliedAt,
+    revokedAt: gift.revokedAt,
+    createdAt: gift.createdAt,
+  };
+}
+
 /**
- * Creates a new flower gift (1-3 flowers) + letter and returns its slug and private senderToken.
+ * Creates a new flower gift (1-3 flowers) + letter.
+ * Links it to the signed-in user's account when authenticated, and also returns a guest senderToken.
  */
 export const createGift = mutation({
   args: {
@@ -83,6 +172,7 @@ export const createGift = mutation({
     deliverAt: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
     const recipientName = args.recipientName.trim();
     const senderName = args.senderName.trim();
     const letterTitle = args.letterTitle.trim();
@@ -96,10 +186,7 @@ export const createGift = mutation({
       throw new Error("Selected botanical specimen is invalid.");
     }
 
-    const cleanedFlowerIds = (args.flowerIds || [args.flowerId])
-      .filter((id) => VALID_FLOWERS.has(id))
-      .slice(0, 3);
-    const flowerIds = cleanedFlowerIds.length > 0 ? cleanedFlowerIds : [args.flowerId];
+    const flowerIds = sanitizeBouquet(args.flowerId, args.flowerIds);
     const primaryFlower = flowerIds[0];
 
     const sealColor = VALID_SEALS.has(args.sealColor) ? args.sealColor : "crimson";
@@ -126,6 +213,7 @@ export const createGift = mutation({
 
     const id = await ctx.db.insert("gifts", {
       slug,
+      senderId: userId ?? undefined,
       senderToken,
       flowerId: primaryFlower,
       flowerIds,
@@ -134,7 +222,7 @@ export const createGift = mutation({
       recipientRelation: args.recipientRelation?.trim().slice(0, 80) || undefined,
       senderName: senderName.slice(0, 80),
       occasion: occasion.slice(0, 60),
-      letterTitle: (letterTitle || `For ${recipientName}`).slice(0, 120),
+      letterTitle: (letterTitle || `Dear ${recipientName},`).slice(0, 120),
       letterBody: letterBody.slice(0, 5000),
       signature: args.signature?.trim().slice(0, 80) || undefined,
       sealColor,
@@ -149,19 +237,20 @@ export const createGift = mutation({
       createdAt: Date.now(),
     });
 
-    return { id, slug, senderToken };
+    return { id, slug, senderToken, linkedToAccount: Boolean(userId) };
   },
 });
 
 /**
- * Fetches a gift by slug. Distinguishes sender (via senderToken) from recipient.
- * Respects scheduled deliverAt and optional passcode lock.
+ * Fetches a gift by slug. Recognizes sender via Convex Auth userId OR fallback senderToken.
+ * Respects scheduled deliverAt, revocation, and optional passcode lock.
  */
 export const getBySlug = query({
   args: {
     slug: v.string(),
     passcodeAttempt: v.optional(v.string()),
     senderToken: v.optional(v.string()),
+    clockTick: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const gift = await ctx.db
@@ -171,57 +260,42 @@ export const getBySlug = query({
 
     if (!gift) return null;
 
-    const isSender = Boolean(
-      gift.senderToken && args.senderToken && args.senderToken === gift.senderToken
-    );
-
-    const isScheduledLocked = Boolean(
-      gift.deliverAt && gift.deliverAt > Date.now() && !isSender
-    );
-
-    const hasPasscode = Boolean(gift.passcodeHash);
-    let unlocked = (!hasPasscode && !isScheduledLocked) || isSender;
-
-    if (
-      !isScheduledLocked &&
-      hasPasscode &&
-      !unlocked &&
-      args.passcodeAttempt &&
-      args.passcodeAttempt.trim()
-    ) {
-      const attemptHash = await hashPasscode(args.passcodeAttempt);
-      if (attemptHash === gift.passcodeHash) {
-        unlocked = true;
-      }
-    }
+    const userId = await getAuthUserId(ctx);
+    const access = await resolveGiftAccess(gift, args, userId, Date.now());
+    const hideDetails = (access.isScheduledLocked || access.isRevoked) && !access.isSender;
 
     return {
       _id: gift._id,
       slug: gift.slug,
-      isSender,
+      isSender: access.isSender,
+      isAccountSender: access.isAccountSender,
+      hasCloudOwner: Boolean(gift.senderId),
+      isRevoked: access.isRevoked,
+      revokedAt: gift.revokedAt,
       flowerId: gift.flowerId,
       flowerIds: gift.flowerIds && gift.flowerIds.length > 0 ? gift.flowerIds : [gift.flowerId],
       petalTint: gift.petalTint || "natural",
       recipientName: gift.recipientName,
-      recipientRelation: gift.recipientRelation,
+      recipientRelation: hideDetails ? undefined : gift.recipientRelation,
       senderName: gift.senderName,
-      occasion: gift.occasion,
-      letterTitle: gift.letterTitle,
-      letterBody: unlocked ? gift.letterBody : null,
-      signature: unlocked ? gift.signature : null,
+      occasion: hideDetails ? "Sealed Post" : gift.occasion,
+      letterTitle: access.unlocked ? gift.letterTitle : "",
+      letterBody: access.unlocked ? gift.letterBody : null,
+      signature: access.unlocked ? gift.signature : null,
       sealColor: gift.sealColor,
       paperTone: gift.paperTone,
       showThreads: gift.showThreads,
-      hasPasscode,
-      unlocked,
-      isScheduledLocked,
+      hasPasscode: access.hasPasscode,
+      unlocked: access.unlocked,
+      isScheduledLocked: access.isScheduledLocked,
       deliverAt: gift.deliverAt,
       passcodeHint: gift.passcodeHint,
       openedAt: gift.openedAt,
       openCount: gift.openCount,
-      replyNote: gift.replyNote,
-      replyReaction: gift.replyReaction,
+      replyNote: access.unlocked ? gift.replyNote : undefined,
+      replyReaction: access.unlocked ? gift.replyReaction : undefined,
       repliedAt: gift.repliedAt,
+      updatedAt: gift.updatedAt,
       createdAt: gift.createdAt,
     };
   },
@@ -229,8 +303,155 @@ export const getBySlug = query({
 
 /**
  * Records when the recipient breaks the wax seal and opens the letter.
+ * Verifies schedule, revocation, and passcode before recording an open,
+ * and saves recipientId so signed-in recipients get a cloud "Received" inbox.
  */
 export const markOpened = mutation({
+  args: {
+    slug: v.string(),
+    senderToken: v.optional(v.string()),
+    passcodeAttempt: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const gift = await ctx.db
+      .query("gifts")
+      .withIndex("by_slug", (q) => q.eq("slug", args.slug))
+      .unique();
+
+    if (!gift) return null;
+
+    const userId = await getAuthUserId(ctx);
+    const now = Date.now();
+    const access = await resolveGiftAccess(gift, args, userId, now);
+
+    if (access.isSender) {
+      return { openedAt: gift.openedAt ?? null, ignoredSenderPreview: true, unlocked: true };
+    }
+
+    if (!access.unlocked || access.isScheduledLocked || access.isRevoked) {
+      return { openedAt: null, ignoredSenderPreview: false, unlocked: false };
+    }
+
+    await ctx.db.patch(gift._id, {
+      openedAt: gift.openedAt ?? now,
+      openCount: gift.openCount + 1,
+      recipientId: gift.recipientId ?? userId ?? undefined,
+    });
+    return { openedAt: gift.openedAt ?? now, ignoredSenderPreview: false, unlocked: true };
+  },
+});
+
+/**
+ * Migrates a guest-sent bouquet into the signed-in user's cloud account using its senderToken.
+ */
+export const claimGift = mutation({
+  args: {
+    slug: v.string(),
+    senderToken: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) throw new Error("Sign in first to save this bouquet to your account.");
+
+    const gift = await ctx.db
+      .query("gifts")
+      .withIndex("by_slug", (q) => q.eq("slug", args.slug))
+      .unique();
+
+    if (!gift) return { ok: false, reason: "not_found" as const };
+    if (gift.senderId && gift.senderId !== userId) {
+      return { ok: false, reason: "already_claimed" as const };
+    }
+    if (gift.senderId === userId) {
+      return { ok: true, alreadyLinked: true };
+    }
+    if (!gift.senderToken || args.senderToken !== gift.senderToken) {
+      throw new Error("Invalid sender key for this bouquet.");
+    }
+
+    await ctx.db.patch(gift._id, { senderId: userId });
+    return { ok: true, alreadyLinked: false };
+  },
+});
+
+/**
+ * Updates a sealed gift's letter details (sender-only, before the recipient opens it).
+ */
+export const updateGift = mutation({
+  args: {
+    slug: v.string(),
+    senderToken: v.optional(v.string()),
+    flowerIds: v.optional(v.array(v.string())),
+    petalTint: v.optional(v.string()),
+    occasion: v.optional(v.string()),
+    letterTitle: v.optional(v.string()),
+    letterBody: v.optional(v.string()),
+    signature: v.optional(v.string()),
+    sealColor: v.optional(v.string()),
+    paperTone: v.optional(v.string()),
+    showThreads: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const gift = await ctx.db
+      .query("gifts")
+      .withIndex("by_slug", (q) => q.eq("slug", args.slug))
+      .unique();
+
+    if (!gift) throw new Error("Gift bouquet not found.");
+    const userId = await getAuthUserId(ctx);
+    const access = await resolveGiftAccess(gift, args, userId, Date.now());
+    if (!access.isSender) {
+      throw new Error("Only the sender can edit this sealed letter.");
+    }
+    if (gift.revokedAt) {
+      throw new Error("This bouquet has been recalled and cannot be edited.");
+    }
+    if (gift.openedAt) {
+      throw new Error("This wax seal has already been broken by the recipient.");
+    }
+
+    const patch: Record<string, unknown> = { updatedAt: Date.now() };
+    if (args.flowerIds && args.flowerIds.length > 0) {
+      const cleaned = sanitizeBouquet(gift.flowerId, args.flowerIds);
+      patch.flowerIds = cleaned;
+      patch.flowerId = cleaned[0];
+    }
+    if (args.petalTint && VALID_TINTS.has(args.petalTint)) {
+      patch.petalTint = args.petalTint;
+    }
+    if (args.occasion !== undefined) {
+      patch.occasion = (args.occasion.trim() || "Just Because").slice(0, 60);
+    }
+    if (args.letterTitle !== undefined) {
+      patch.letterTitle = (args.letterTitle.trim() || `Dear ${gift.recipientName},`).slice(0, 120);
+    }
+    if (args.letterBody !== undefined) {
+      const body = args.letterBody.trim();
+      if (!body) throw new Error("Letter message cannot be empty.");
+      patch.letterBody = body.slice(0, 5000);
+    }
+    if (args.signature !== undefined) {
+      patch.signature = args.signature.trim().slice(0, 80) || undefined;
+    }
+    if (args.sealColor && VALID_SEALS.has(args.sealColor)) {
+      patch.sealColor = args.sealColor;
+    }
+    if (args.paperTone && VALID_PAPERS.has(args.paperTone)) {
+      patch.paperTone = args.paperTone;
+    }
+    if (typeof args.showThreads === "boolean") {
+      patch.showThreads = args.showThreads;
+    }
+
+    await ctx.db.patch(gift._id, patch);
+    return { ok: true };
+  },
+});
+
+/**
+ * Recalls / revokes a bouquet (sender-only).
+ */
+export const revokeGift = mutation({
   args: {
     slug: v.string(),
     senderToken: v.optional(v.string()),
@@ -241,23 +462,20 @@ export const markOpened = mutation({
       .withIndex("by_slug", (q) => q.eq("slug", args.slug))
       .unique();
 
-    if (!gift) return null;
-
-    if (gift.senderToken && args.senderToken && args.senderToken === gift.senderToken) {
-      return { openedAt: gift.openedAt ?? null, ignoredSenderPreview: true };
+    if (!gift) throw new Error("Gift bouquet not found.");
+    const userId = await getAuthUserId(ctx);
+    const access = await resolveGiftAccess(gift, args, userId, Date.now());
+    if (!access.isSender) {
+      throw new Error("Only the sender can recall this bouquet.");
     }
 
-    const now = Date.now();
-    await ctx.db.patch(gift._id, {
-      openedAt: gift.openedAt ?? now,
-      openCount: gift.openCount + 1,
-    });
-    return { openedAt: gift.openedAt ?? now, ignoredSenderPreview: false };
+    await ctx.db.patch(gift._id, { revokedAt: Date.now() });
+    return { ok: true };
   },
 });
 
 /**
- * Legacy single-reply helper + two-way keepsake thread insertion.
+ * Two-way keepsake thread insertion.
  */
 export const sendReply = mutation({
   args: {
@@ -265,6 +483,7 @@ export const sendReply = mutation({
     replyNote: v.string(),
     replyReaction: v.optional(v.string()),
     senderToken: v.optional(v.string()),
+    passcodeAttempt: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const gift = await ctx.db
@@ -276,27 +495,31 @@ export const sendReply = mutation({
     const note = args.replyNote.trim();
     if (!note) throw new Error("Please write a short note before sending.");
 
-    const isSender = Boolean(
-      gift.senderToken && args.senderToken && args.senderToken === gift.senderToken
-    );
-
+    const userId = await getAuthUserId(ctx);
     const now = Date.now();
+    const access = await resolveGiftAccess(gift, args, userId, now);
+    if (access.isRevoked) throw new Error("This bouquet is no longer active.");
+    if (!access.unlocked) {
+      throw new Error("Unseal the letter before sending a keepsake note.");
+    }
+
     const reaction = args.replyReaction?.trim().slice(0, 30) || "Heartfelt";
 
     await ctx.db.insert("replies", {
       giftSlug: gift.slug,
-      authorRole: isSender ? "sender" : "receiver",
-      authorName: isSender ? gift.senderName : gift.recipientName,
-      reaction: isSender ? undefined : reaction,
+      authorRole: access.isSender ? "sender" : "receiver",
+      authorName: access.isSender ? gift.senderName : gift.recipientName,
+      reaction: access.isSender ? undefined : reaction,
       message: note.slice(0, 1000),
       createdAt: now,
     });
 
-    if (!isSender) {
+    if (!access.isSender) {
       await ctx.db.patch(gift._id, {
         replyNote: note.slice(0, 1000),
         replyReaction: reaction,
         repliedAt: now,
+        recipientId: gift.recipientId ?? userId ?? undefined,
       });
     }
 
@@ -305,13 +528,26 @@ export const sendReply = mutation({
 });
 
 /**
- * Fetches all keepsake thread replies for a gift.
+ * Fetches all keepsake thread replies for a gift (only when unlocked/authorized).
  */
 export const getReplies = query({
   args: {
     slug: v.string(),
+    senderToken: v.optional(v.string()),
+    passcodeAttempt: v.optional(v.string()),
+    clockTick: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
+    const gift = await ctx.db
+      .query("gifts")
+      .withIndex("by_slug", (q) => q.eq("slug", args.slug))
+      .unique();
+
+    if (!gift) return [];
+    const userId = await getAuthUserId(ctx);
+    const access = await resolveGiftAccess(gift, args, userId, Date.now());
+    if (!access.unlocked) return [];
+
     return await ctx.db
       .query("replies")
       .withIndex("by_giftSlug", (q) => q.eq("giftSlug", args.slug))
@@ -321,7 +557,41 @@ export const getReplies = query({
 });
 
 /**
- * Returns live status summaries for a sender's locally saved gift slugs.
+ * Cloud-synced Sent Bouquets for the signed-in user (no localStorage needed).
+ */
+export const listMySentGifts = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) return [];
+    const rows = await ctx.db
+      .query("gifts")
+      .withIndex("by_senderId", (q) => q.eq("senderId", userId))
+      .order("desc")
+      .take(50);
+    return rows.map(toSummary);
+  },
+});
+
+/**
+ * Cloud-synced Received Bouquets opened by the signed-in user.
+ */
+export const listMyReceivedGifts = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) return [];
+    const rows = await ctx.db
+      .query("gifts")
+      .withIndex("by_recipientId", (q) => q.eq("recipientId", userId))
+      .order("desc")
+      .take(50);
+    return rows.map(toSummary);
+  },
+});
+
+/**
+ * Guest fallback: returns live status summaries for locally saved gift slugs.
  */
 export const getSentSummaries = query({
   args: {
@@ -336,20 +606,7 @@ export const getSentSummaries = query({
           .withIndex("by_slug", (q) => q.eq("slug", slug))
           .unique();
         if (!gift) return null;
-        return {
-          slug: gift.slug,
-          flowerId: gift.flowerId,
-          flowerIds: gift.flowerIds,
-          recipientName: gift.recipientName,
-          occasion: gift.occasion,
-          sealColor: gift.sealColor,
-          openedAt: gift.openedAt,
-          openCount: gift.openCount,
-          replyNote: gift.replyNote,
-          replyReaction: gift.replyReaction,
-          repliedAt: gift.repliedAt,
-          createdAt: gift.createdAt,
-        };
+        return toSummary(gift);
       })
     );
     return results.filter((item): item is NonNullable<typeof item> => item !== null);

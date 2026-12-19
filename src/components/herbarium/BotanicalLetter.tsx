@@ -7,6 +7,7 @@ import WaxSeal from "@/components/herbarium/WaxSeal";
 
 interface BotanicalLetterProps {
   flowerId: string;
+  flowerIds?: string[];
   recipientName: string;
   recipientRelation?: string;
   senderName: string;
@@ -18,6 +19,110 @@ interface BotanicalLetterProps {
   paperTone: string;
   dateLabel: string;
   footerSlot?: ReactNode;
+}
+
+function SpecimenWatermark({ flowerId }: { flowerId: string }) {
+  if (flowerId === "red-spider-lily" || flowerId === "blue-spider-lily") {
+    return (
+      <svg
+        viewBox="0 0 200 260"
+        fill="none"
+        className="pointer-events-none absolute right-5 bottom-8 w-40 h-52 opacity-[0.06]"
+        aria-hidden="true"
+      >
+        <path d="M100 248 V120" stroke="currentColor" strokeWidth="2" />
+        <path d="M100 120 C75 95 45 92 26 112" stroke="currentColor" strokeWidth="1.4" />
+        <path d="M100 120 C125 95 155 92 174 112" stroke="currentColor" strokeWidth="1.4" />
+        <path d="M100 120 C68 78 52 46 66 20" stroke="currentColor" strokeWidth="1.3" />
+        <path d="M100 120 C132 78 148 46 134 20" stroke="currentColor" strokeWidth="1.3" />
+        <path d="M100 120 C96 76 92 42 100 14" stroke="currentColor" strokeWidth="1.3" />
+        <path d="M100 120 C82 140 52 152 38 140" stroke="currentColor" strokeWidth="1.5" />
+        <path d="M100 120 C118 140 148 152 162 140" stroke="currentColor" strokeWidth="1.5" />
+      </svg>
+    );
+  }
+  if (flowerId === "wisteria") {
+    return (
+      <svg
+        viewBox="0 0 200 260"
+        fill="none"
+        className="pointer-events-none absolute right-5 bottom-8 w-40 h-52 opacity-[0.06]"
+        aria-hidden="true"
+      >
+        <path d="M35 28 C80 20 135 26 175 40" stroke="currentColor" strokeWidth="2.2" />
+        <path d="M104 26 C104 88 102 156 100 226" stroke="currentColor" strokeWidth="1.4" />
+        <ellipse cx="90" cy="64" rx="18" ry="12" stroke="currentColor" strokeWidth="1.3" />
+        <ellipse cx="114" cy="76" rx="17" ry="12" stroke="currentColor" strokeWidth="1.3" />
+        <ellipse cx="92" cy="108" rx="15" ry="10" stroke="currentColor" strokeWidth="1.3" />
+        <ellipse cx="112" cy="126" rx="14" ry="10" stroke="currentColor" strokeWidth="1.3" />
+        <ellipse cx="96" cy="158" rx="11" ry="8" stroke="currentColor" strokeWidth="1.3" />
+        <ellipse cx="106" cy="186" rx="8" ry="6" stroke="currentColor" strokeWidth="1.3" />
+      </svg>
+    );
+  }
+  if (flowerId === "velvet-roses") {
+    return (
+      <svg
+        viewBox="0 0 200 260"
+        fill="none"
+        className="pointer-events-none absolute right-5 bottom-8 w-40 h-52 opacity-[0.06]"
+        aria-hidden="true"
+      >
+        <path d="M100 248 C98 195 102 145 100 110" stroke="currentColor" strokeWidth="2" />
+        <path d="M100 170 C130 158 156 164 166 184 C140 190 118 182 100 170 Z" stroke="currentColor" strokeWidth="1.4" />
+        <path d="M100 194 C72 182 48 188 38 208 C64 214 84 206 100 194 Z" stroke="currentColor" strokeWidth="1.4" />
+        <circle cx="100" cy="74" r="38" stroke="currentColor" strokeWidth="1.5" />
+        <path d="M100 44 C118 44 130 58 128 74 C126 92 108 102 92 98 C76 94 70 76 76 62 C82 50 96 48 106 56 C114 64 112 78 100 82" stroke="currentColor" strokeWidth="1.5" />
+      </svg>
+    );
+  }
+  if (flowerId === "sakura") {
+    return (
+      <svg
+        viewBox="0 0 200 260"
+        fill="none"
+        className="pointer-events-none absolute right-5 bottom-8 w-40 h-52 opacity-[0.06]"
+        aria-hidden="true"
+      >
+        <path d="M22 215 C68 176 118 126 178 48" stroke="currentColor" strokeWidth="2.2" />
+        <circle cx="114" cy="112" r="24" stroke="currentColor" strokeWidth="1.4" strokeDasharray="10 6" />
+        <circle cx="114" cy="112" r="5" stroke="currentColor" strokeWidth="1.4" />
+        <circle cx="148" cy="70" r="18" stroke="currentColor" strokeWidth="1.3" strokeDasharray="8 5" />
+        <circle cx="72" cy="154" r="16" stroke="currentColor" strokeWidth="1.3" strokeDasharray="8 5" />
+      </svg>
+    );
+  }
+  if (flowerId === "moon-lotus") {
+    return (
+      <svg
+        viewBox="0 0 200 260"
+        fill="none"
+        className="pointer-events-none absolute right-5 bottom-8 w-40 h-52 opacity-[0.06]"
+        aria-hidden="true"
+      >
+        <path d="M100 245 V165" stroke="currentColor" strokeWidth="2" />
+        <ellipse cx="100" cy="176" rx="68" ry="16" stroke="currentColor" strokeWidth="1.5" />
+        <path d="M100 62 C118 92 122 128 100 156 C78 128 82 92 100 62 Z" stroke="currentColor" strokeWidth="1.5" />
+        <path d="M100 156 C126 142 146 112 144 82 C122 92 108 120 100 156 Z" stroke="currentColor" strokeWidth="1.4" />
+        <path d="M100 156 C74 142 54 112 56 82 C78 92 92 120 100 156 Z" stroke="currentColor" strokeWidth="1.4" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      viewBox="0 0 200 260"
+      fill="none"
+      className="pointer-events-none absolute right-5 bottom-8 w-40 h-52 opacity-[0.055]"
+      aria-hidden="true"
+    >
+      <path d="M100 245 C100 185 102 125 100 45" stroke="currentColor" strokeWidth="2.2" />
+      <path d="M100 50 C122 65 135 90 132 118 C115 112 103 95 100 50 Z" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M100 50 C78 65 65 90 68 118 C85 112 97 95 100 50 Z" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M100 118 C130 112 156 125 166 150 C140 156 116 144 100 118 Z" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M100 135 C70 128 44 140 34 166 C60 172 84 160 100 135 Z" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="100" cy="40" r="8" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
 }
 
 function CornerFiligree({
@@ -57,6 +162,7 @@ function CornerFiligree({
 
 export default function BotanicalLetter({
   flowerId,
+  flowerIds,
   recipientName,
   recipientRelation,
   senderName,
@@ -69,7 +175,9 @@ export default function BotanicalLetter({
   dateLabel,
   footerSlot,
 }: BotanicalLetterProps) {
-  const spec = getSpecimenById(flowerId);
+  const bouquetIds = flowerIds && flowerIds.length > 0 ? flowerIds : [flowerId];
+  const spec = getSpecimenById(bouquetIds[0]);
+  const bouquetLabel = bouquetIds.map((id) => getSpecimenById(id).name).join(" · ");
   const paper = getPaperTheme(paperTone);
   const seal = getSealTheme(sealColor);
 
@@ -78,9 +186,12 @@ export default function BotanicalLetter({
     .map((p) => p.trim())
     .filter(Boolean);
 
+  const firstPara = paragraphs[0] || letterBody;
+  const useDropCap = /^[\p{L}]/u.test(firstPara) && firstPara.length >= 40 && !firstPara.includes("\n");
+
   return (
     <article
-      className={`relative overflow-hidden rounded-lg border px-7 py-8 sm:px-12 sm:py-11 ${paper.cardClass}`}
+      className={`animate-letter-unfold select-text relative overflow-hidden rounded-lg border px-7 py-8 sm:px-12 sm:py-11 ${paper.cardClass}`}
       style={{
         ...paper.cardStyle,
         boxShadow:
@@ -131,39 +242,7 @@ export default function BotanicalLetter({
       />
 
       {/* Pressed botanical watermark */}
-      <svg
-        viewBox="0 0 200 260"
-        fill="none"
-        className="pointer-events-none absolute right-5 bottom-8 w-40 h-52 opacity-[0.055]"
-        aria-hidden="true"
-      >
-        <path
-          d="M100 245 C100 185 102 125 100 45"
-          stroke="currentColor"
-          strokeWidth="2.2"
-        />
-        <path
-          d="M100 50 C122 65 135 90 132 118 C115 112 103 95 100 50 Z"
-          stroke="currentColor"
-          strokeWidth="1.6"
-        />
-        <path
-          d="M100 50 C78 65 65 90 68 118 C85 112 97 95 100 50 Z"
-          stroke="currentColor"
-          strokeWidth="1.6"
-        />
-        <path
-          d="M100 118 C130 112 156 125 166 150 C140 156 116 144 100 118 Z"
-          stroke="currentColor"
-          strokeWidth="1.5"
-        />
-        <path
-          d="M100 135 C70 128 44 140 34 166 C60 172 84 160 100 135 Z"
-          stroke="currentColor"
-          strokeWidth="1.5"
-        />
-        <circle cx="100" cy="40" r="8" stroke="currentColor" strokeWidth="1.5" />
-      </svg>
+      <SpecimenWatermark flowerId={spec.id} />
 
       {/* Letter Content */}
       <div className="relative z-10">
@@ -227,7 +306,7 @@ export default function BotanicalLetter({
               className={`font-serif-botanical text-[19px] sm:text-[21px] leading-[1.75] whitespace-pre-wrap ${
                 paper.bodyClass
               } ${
-                idx === 0
+                idx === 0 && useDropCap
                   ? `first-letter:float-left first-letter:mr-2.5 first-letter:mt-1 first-letter:text-[46px] sm:first-letter:text-[52px] first-letter:leading-[0.82] first-letter:font-semibold ${paper.dropCapClass}`
                   : ""
               }`}
@@ -260,7 +339,7 @@ export default function BotanicalLetter({
             <p
               className={`text-[10px] uppercase tracking-[0.2em] font-mono ${paper.mutedClass}`}
             >
-              Specimen · {spec.name}
+              {bouquetIds.length > 1 ? `Bouquet · ${bouquetLabel}` : `Specimen · ${spec.name}`}
             </p>
             <p
               className={`font-serif-botanical italic text-sm ${paper.mutedClass}`}
@@ -271,7 +350,7 @@ export default function BotanicalLetter({
         </footer>
 
         {footerSlot && (
-          <div className={`mt-6 pt-5 border-t ${paper.dividerClass}`}>
+          <div className={`no-print mt-6 pt-5 border-t ${paper.dividerClass}`}>
             {footerSlot}
           </div>
         )}

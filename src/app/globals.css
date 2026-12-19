@@ -38,3 +38,51 @@ body {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+@keyframes letterUnfold {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-letter-unfold {
+  animation: letterUnfold 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes sealCrack {
+  0% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+  40% {
+    transform: scale(1.14) rotate(-6deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.32) rotate(8deg);
+    opacity: 0;
+  }
+}
+
+.animate-seal-crack {
+  animation: sealCrack 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media print {
+  html,
+  body {
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+    height: auto !important;
+  }
+  canvas,
+  .no-print {
+    display: none !important;
+  }
+}

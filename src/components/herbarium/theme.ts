@@ -168,21 +168,21 @@ export function getPaperTheme(id: string): PaperTheme {
 }
 
 export const OCCASIONS = [
-  "Just Because",
-  "Love Note",
+  "Just because",
+  "Love note",
   "Birthday",
-  "Gratitude",
-  "Thinking of You",
+  "Thank you",
+  "Missing you",
   "Anniversary",
-  "Congratulations",
-  "Quiet Apology",
+  "Congrats",
+  "Sorry",
 ];
 
 export const REACTIONS = [
-  { id: "Touched", label: "Deeply Touched" },
+  { id: "Touched", label: "Made my day" },
   { id: "Smiling", label: "Smiling" },
-  { id: "Grateful", label: "Grateful" },
-  { id: "Heartfelt", label: "Forever Cherished" },
+  { id: "Grateful", label: "Thank you" },
+  { id: "Heartfelt", label: "Keeping this" },
 ];
 
 export const PETAL_TINTS = [
@@ -198,11 +198,29 @@ export interface SavedSentGift {
   senderToken?: string;
   recipientName: string;
   flowerId: string;
+  flowerIds?: string[];
+  petalTint?: string;
   occasion: string;
   createdAt: number;
 }
 
 const STORAGE_KEY = "herbarium_sent_bouquets_v1";
+const DRAFT_STORAGE_KEY = "herbarium_letter_draft_v1";
+
+export interface LetterDraft {
+  flowerIds: string[];
+  petalTint: string;
+  recipientName: string;
+  recipientRelation: string;
+  senderName: string;
+  occasion: string;
+  letterTitle: string;
+  letterBody: string;
+  signature: string;
+  sealColor: string;
+  paperTone: string;
+  showThreads: boolean;
+}
 
 export function loadSavedSentGifts(): SavedSentGift[] {
   if (typeof window === "undefined") return [];
@@ -230,4 +248,44 @@ export function saveSentGift(entry: SavedSentGift): SavedSentGift[] {
     // Ignore storage quota errors
   }
   return next;
+}
+
+export function removeSavedSentGift(slug: string): SavedSentGift[] {
+  const next = loadSavedSentGifts().filter((g) => g.slug !== slug);
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+  return next;
+}
+
+export function loadLetterDraft(): Partial<LetterDraft> | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLetterDraft(draft: LetterDraft): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function clearLetterDraft(): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.removeItem(DRAFT_STORAGE_KEY);
+  } catch {
+    // Ignore
+  }
 }

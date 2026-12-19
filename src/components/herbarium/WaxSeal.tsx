@@ -7,6 +7,7 @@ interface WaxSealProps {
   sealId: string;
   size?: "sm" | "md" | "lg";
   locked?: boolean;
+  cracking?: boolean;
   interactive?: boolean;
   onClick?: () => void;
   ariaLabel?: string;
@@ -16,6 +17,7 @@ export default function WaxSeal({
   sealId,
   size = "md",
   locked = false,
+  cracking = false,
   interactive = false,
   onClick,
   ariaLabel = "Botanical wax seal",
@@ -31,7 +33,7 @@ export default function WaxSeal({
   const iconSize = size === "lg" ? 24 : size === "sm" ? 15 : 20;
 
   const content = (
-    <div className={`relative ${dims} flex items-center justify-center`}>
+    <div className={`relative ${dims} flex items-center justify-center ${cracking ? "animate-seal-crack" : ""}`}>
       {/* Organic scalloped outer wax rim */}
       <svg
         viewBox="0 0 100 100"
@@ -56,6 +58,15 @@ export default function WaxSeal({
           fill={`url(#wax-${seal.id}-${size})`}
           opacity="0.72"
         />
+        {cracking && (
+          <path
+            d="M50 10 L46 38 L55 52 L43 74 L52 92 M18 38 L46 44 L78 60"
+            stroke="rgba(255,255,255,0.85)"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            fill="none"
+          />
+        )}
       </svg>
 
       {/* Inner stamped ring */}

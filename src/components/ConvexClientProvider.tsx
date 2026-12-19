@@ -1,9 +1,17 @@
 "use client";
 
-import { ReactNode, useMemo } from "react";
-import { ConvexProvider, ConvexReactClient } from "convex/react";
+import { createContext, ReactNode, useContext, useMemo } from "react";
+import { ConvexReactClient } from "convex/react";
+import { ConvexAuthProvider } from "@convex-dev/auth/react";
+import { api } from "../../convex/_generated/api";
 
 const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
+
+const ConvexConfiguredContext = createContext<boolean>(false);
+
+export function useConvexConfigured(): boolean {
+  return useContext(ConvexConfiguredContext);
+}
 
 declare global {
   // eslint-disable-next-line no-var
@@ -28,17 +36,24 @@ export default function ConvexClientProvider({ children }: { children: ReactNode
 
   if (!client) {
     return (
-      <div className="min-h-screen bg-[#020205] text-zinc-200 flex items-center justify-center p-6">
-        <div className="max-w-md rounded-2xl border border-white/10 bg-white/5 p-6 text-center backdrop-blur-xl">
-          <h2 className="text-xl font-medium text-white mb-2">Convex Not Configured</h2>
-          <p className="text-sm text-white/65">
-            Missing <code className="text-white">NEXT_PUBLIC_CONVEX_URL</code> environment variable. Run{" "}
-            <code className="text-white">npx convex dev</code> to connect your Convex deployment.
-          </p>
-        </div>
-      </div>
+      <ConvexConfiguredContext.Provider value={false}>
+        {children}
+      </ConvexConfiguredContext.Provider>
     );
   }
 
-  return <ConvexProvider client={client}>{children}</ConvexProvider>;
+  return (
+    <ConvexConfiguredContext.Provider value={true}>
+      <ConvexAuthProvider
+        client={client}
+        api={{
+          refreshSession: api.auth.refreshSession,
+          signOut: api.auth.signOut,
+          isAuthenticated: api.auth.isAuthenticated,
+        }}
+      >
+        {children}
+      </ConvexAuthProvider>
+    </ConvexConfiguredContext.Provider>
+  );
 }

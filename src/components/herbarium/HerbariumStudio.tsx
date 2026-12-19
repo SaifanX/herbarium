@@ -1,14 +1,49 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useQuery } from "convex/react";
+import { api } from "../../../convex/_generated/api";
+import { useConvexConfigured } from "@/components/ConvexClientProvider";
 import HerbariumCanvas from "@/components/herbarium/HerbariumCanvas";
 import GiftComposerModal from "@/components/herbarium/GiftComposerModal";
 import SentBouquetsDrawer from "@/components/herbarium/SentBouquetsDrawer";
+import AuthModal from "@/components/herbarium/AuthModal";
 import { SPECIMENS, getSpecimenById } from "@/lib/herbarium/specimens";
-import { loadSavedSentGifts, SavedSentGift } from "@/components/herbarium/theme";
-import { Feather, Send, Star } from "lucide-react";
+import { loadSavedSentGifts, PETAL_TINTS, SavedSentGift } from "@/components/herbarium/theme";
+import { Feather, Send, Star, User, X } from "lucide-react";
 
-export default function HerbariumStudio() {
+interface StudioUserState {
+  currentUser: { id: string; username: string } | null | undefined;
+  cloudSentCount: number;
+  cloudSlugs: Set<string>;
+}
+
+function ConnectedHerbariumData({
+  children,
+}: {
+  children: (data: StudioUserState) => React.ReactNode;
+}) {
+  const currentUser = useQuery(api.users.currentUser);
+  const cloudSent = useQuery(api.gifts.listMySentGifts, currentUser ? {} : "skip");
+  return (
+    <>
+      {children({
+        currentUser,
+        cloudSentCount: cloudSent?.length || 0,
+        cloudSlugs: new Set((cloudSent || []).map((c) => c.slug)),
+      })}
+    </>
+  );
+}
+
+function HerbariumStudioInner({
+  convexConfigured,
+  userData,
+}: {
+  convexConfigured: boolean;
+  userData: StudioUserState;
+}) {
+  const { currentUser, cloudSentCount, cloudSlugs } = userData;
   const [currentIdx, setCurrentIdx] = useState(0);
   const [showThreads, setShowThreads] = useState(true);
   const [paused, setPaused] = useState(false);
@@ -16,9 +51,14 @@ export default function HerbariumStudio() {
   const [resetSignal, setResetSignal] = useState(0);
   const [grains, setGrains] = useState(0);
   const [hintDismissed, setHintDismissed] = useState(false);
+  const [previewTint, setPreviewTint] = useState("natural");
 
   const [composerOpen, setComposerOpen] = useState(false);
+  const [composerBouquet, setComposerBouquet] = useState<string[] | undefined>(undefined);
+  const [composerTint, setComposerTint] = useState<string>("natural");
   const [sentDrawerOpen, setSentDrawerOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [previewNoticeOpen, setPreviewNoticeOpen] = useState(false);
   const [savedGifts, setSavedGifts] = useState<SavedSentGift[]>([]);
 
   useEffect(() => {
@@ -34,12 +74,19 @@ export default function HerbariumStudio() {
     if (idx !== -1) setCurrentIdx(idx);
   }, []);
 
+  const handleBouquetPreviewChange = useCallback((flowerIds: string[], tint: string) => {
+    setComposerBouquet(flowerIds);
+    setComposerTint(tint);
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (composerOpen || sentDrawerOpen) {
+      if (composerOpen || sentDrawerOpen || authModalOpen || previewNoticeOpen) {
         if (e.key === "Escape") {
           setComposerOpen(false);
           setSentDrawerOpen(false);
+          setAuthModalOpen(false);
+          setPreviewNoticeOpen(false);
         }
         return;
       }
@@ -61,14 +108,26 @@ export default function HerbariumStudio() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [composerOpen, sentDrawerOpen]);
+  }, [composerOpen, sentDrawerOpen, authModalOpen, previewNoticeOpen]);
 
-  const modalActive = composerOpen || sentDrawerOpen;
+  const modalActive = composerOpen || sentDrawerOpen || authModalOpen || previewNoticeOpen;
+  const totalSentCount =
+    cloudSentCount + savedGifts.filter((g) => !cloudSlugs.has(g.slug)).length;
+
+  const openCloudFeature = (action: () => void) => {
+    if (!convexConfigured) {
+      setPreviewNoticeOpen(true);
+      return;
+    }
+    action();
+  };
 
   return (
     <div className="relative w-full h-full">
       <HerbariumCanvas
         specimenId={spec.id}
+        bouquetIds={composerOpen ? composerBouquet : undefined}
+        petalTint={composerOpen ? composerTint : previewTint}
         showThreads={showThreads}
         paused={paused}
         resetSignal={resetSignal}
@@ -101,6 +160,24 @@ export default function HerbariumStudio() {
         <p className="hidden sm:block text-xs text-white/45 mt-1.5 leading-relaxed max-w-xs">
           {spec.desc}
         </p>
+        {/* Subtle foliage-safe tint swatches for quick visual exploration */}
+        <div className="pointer-events-auto mt-3 flex items-center gap-1.5">
+          {PETAL_TINTS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setPreviewTint(t.id)}
+              title={`Tint: ${t.label}`}
+              aria-label={`Tint petals ${t.label}`}
+              className={`w-3.5 h-3.5 rounded-full border transition cursor-pointer ${
+                previewTint === t.id
+                  ? "scale-125 border-white ring-1 ring-white/50"
+                  : "border-white/25 opacity-60 hover:opacity-100"
+              }`}
+              style={{ background: t.dot }}
+            />
+          ))}
+        </div>
       </header>
 
       {/* Top-Right Controls & Gift Letter CTA */}
@@ -111,25 +188,45 @@ export default function HerbariumStudio() {
       >
         <button
           type="button"
-          onClick={() => setComposerOpen(true)}
+          onClick={() => openCloudFeature(() => setComposerOpen(true))}
           className="px-3.5 py-1.5 rounded-full bg-white text-zinc-950 hover:bg-zinc-200 transition flex items-center gap-1.5 text-[11px] sm:text-xs font-medium shadow-[0_0_22px_rgba(255,255,255,0.22)] cursor-pointer"
         >
           <Feather className="w-3.5 h-3.5" />
-          <span>Write Letter &amp; Gift</span>
+          <span>Send a letter</span>
         </button>
 
-        {savedGifts.length > 0 && (
+        <button
+          type="button"
+          onClick={() => openCloudFeature(() => setAuthModalOpen(true))}
+          className="herbarium-glass px-2.5 py-1.5 rounded-full text-[11px] text-white/85 hover:text-white hover:bg-white/10 transition flex items-center gap-1.5 cursor-pointer"
+          title={
+            !convexConfigured
+              ? "Preview Mode (run npx convex dev to enable accounts)"
+              : currentUser
+              ? `Signed in as ${currentUser.username}`
+              : "Sign in for cloud sync"
+          }
+        >
+          <User className={`w-3 h-3 ${currentUser ? "text-emerald-300" : "text-white/70"}`} />
+          <span className="hidden sm:inline">
+            {!convexConfigured ? "Preview" : currentUser ? currentUser.username : "Sign In"}
+          </span>
+        </button>
+
+        {convexConfigured && (currentUser || savedGifts.length > 0) && (
           <button
             type="button"
             onClick={() => setSentDrawerOpen(true)}
             className="herbarium-glass px-2.5 py-1.5 rounded-full text-[11px] text-white/85 hover:text-white hover:bg-white/10 transition flex items-center gap-1.5 cursor-pointer"
-            title="View your sent bouquets & live replies"
+            title="View your sent & received bouquets"
           >
             <Send className="w-3 h-3 text-white/70" />
-            <span className="hidden sm:inline">Sent</span>
-            <span className="rounded-full bg-white/15 px-1.5 py-0.2 text-[10px] font-mono">
-              {savedGifts.length}
-            </span>
+            <span className="hidden sm:inline">Bouquets</span>
+            {totalSentCount > 0 && (
+              <span className="rounded-full bg-white/15 px-1.5 py-0.2 text-[10px] font-mono">
+                {totalSentCount}
+              </span>
+            )}
           </button>
         )}
 
@@ -205,7 +302,7 @@ export default function HerbariumStudio() {
         }`}
       >
         <div className="px-3.5 py-1.5 rounded-full bg-black/45 border border-white/10 backdrop-blur-md text-[11px] sm:text-xs text-white/60 whitespace-nowrap tracking-wide">
-          Move cursor gently across petals · Drag to orbit · Scroll to zoom
+          move cursor over the petals · drag to spin · scroll to zoom
         </div>
       </div>
 
@@ -244,21 +341,96 @@ export default function HerbariumStudio() {
         </div>
       </nav>
 
-      {/* Gift Composer Modal */}
-      <GiftComposerModal
-        open={composerOpen}
-        initialFlowerId={getSpecimenById(spec.id).id}
-        onSelectFlower={selectSpecimenById}
-        onClose={() => setComposerOpen(false)}
-        onCreated={(updated) => setSavedGifts(updated)}
-      />
+      {/* Convex-backed Modals */}
+      {convexConfigured && (
+        <>
+          <GiftComposerModal
+            open={composerOpen}
+            initialFlowerId={getSpecimenById(spec.id).id}
+            onSelectFlower={selectSpecimenById}
+            onBouquetPreviewChange={handleBouquetPreviewChange}
+            onClose={() => setComposerOpen(false)}
+            onCreated={(updated) => setSavedGifts(updated)}
+          />
 
-      {/* Sent Bouquets Tracker Drawer */}
-      <SentBouquetsDrawer
-        open={sentDrawerOpen}
-        savedGifts={savedGifts}
-        onClose={() => setSentDrawerOpen(false)}
-      />
+          <SentBouquetsDrawer
+            open={sentDrawerOpen}
+            savedGifts={savedGifts}
+            onRemove={(updated) => setSavedGifts(updated)}
+            onOpenAuth={() => {
+              setSentDrawerOpen(false);
+              setAuthModalOpen(true);
+            }}
+            onClose={() => setSentDrawerOpen(false)}
+          />
+
+          <AuthModal
+            open={authModalOpen}
+            onClose={() => setAuthModalOpen(false)}
+          />
+        </>
+      )}
+
+      {/* Preview mode notice when Convex env isn't configured */}
+      {previewNoticeOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPreviewNoticeOpen(false);
+          }}
+        >
+          <div className="relative w-full max-w-md rounded-3xl border border-white/15 bg-[#0a0b11]/95 p-6 text-zinc-100 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="font-serif-botanical text-2xl text-white">
+                Connect Convex for Cloud Features
+              </h2>
+              <button
+                type="button"
+                onClick={() => setPreviewNoticeOpen(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/12 bg-white/5 text-white/65 hover:text-white cursor-pointer"
+                aria-label="Close notice"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-white/65 leading-relaxed">
+              You&apos;re previewing the 3D Herbarium without <code className="text-white">NEXT_PUBLIC_CONVEX_URL</code>. Run <code className="text-white">npx convex dev</code> in the project folder to connect your Convex deployment and enable cloud accounts, drafts, letters, and sent/received bouquets.
+            </p>
+            <button
+              type="button"
+              onClick={() => setPreviewNoticeOpen(false)}
+              className="w-full rounded-full bg-white text-zinc-950 font-medium py-2 text-xs hover:bg-zinc-200 transition cursor-pointer"
+            >
+              Continue Exploring Flowers
+            </button>
+          </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+export default function HerbariumStudio() {
+  const convexConfigured = useConvexConfigured();
+
+  if (!convexConfigured) {
+    return (
+      <HerbariumStudioInner
+        convexConfigured={false}
+        userData={{
+          currentUser: null,
+          cloudSentCount: 0,
+          cloudSlugs: new Set(),
+        }}
+      />
+    );
+  }
+
+  return (
+    <ConnectedHerbariumData>
+      {(userData) => (
+        <HerbariumStudioInner convexConfigured={true} userData={userData} />
+      )}
+    </ConnectedHerbariumData>
   );
 }

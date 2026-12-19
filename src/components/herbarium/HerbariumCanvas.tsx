@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { getSpecimenById, GeometryCollection } from "@/lib/herbarium/specimens";
+import { buildBouquet, getSpecimenById, GeometryCollection } from "@/lib/herbarium/specimens";
 
 interface BufferEntry {
   b: WebGLBuffer;
@@ -16,6 +16,7 @@ interface SpecimenBuffers {
 
 interface HerbariumCanvasProps {
   specimenId: string;
+  bouquetIds?: string[];
   petalTint?: string;
   showThreads: boolean;
   paused: boolean;
@@ -59,6 +60,8 @@ const VS = `
   uniform float uTintAmt;
 
   varying vec4 vC;
+  varying float vLayer;
+  varying float vSpark;
 
   vec3 flow(vec3 p, float t) {
     return vec3(
@@ -69,11 +72,13 @@ const VS = `
   }
 
   void main() {
-    float s = aSF.x;
+    float isFoliage = step(1.5, aSF.x);
+    float s = fract(aSF.x);
     float flag = aSF.y;
     float isHair = step(0.5, uLayer) * step(uLayer, 1.5);
     float tip = isHair * flag;
     float flex = isHair > 0.5 ? (0.45 + 1.15 * tip) : flag;
+    float isSparkle = smoothstep(1.32, 1.68, flag) * (1.0 - step(0.5, uLayer));
 
     vec3 p = aPos;
 
@@ -131,21 +136,49 @@ const VS = `
     float w = max(1.6, 6.0 - q.z);
     gl_Position = vec4(q.x * uF / uAsp, (q.y + uCamY) * uF, (-q.z * 0.15 - uBias) * w, w);
 
-    float sizeBoost = 1.0 + inf * 0.08;
-    gl_PointSize = clamp(uPs * sizeBoost * 6.0 / w, 1.0, 6.0);
+    float twinkle = 1.0 + 0.24 * isSparkle * sin(uT * 3.1 + s * 77.0);
+    float sizeBoost = (1.0 + inf * 0.12) * (1.0 + 0.22 * isSparkle) * twinkle;
+    gl_PointSize = clamp(uPs * sizeBoost * 6.0 / w, 1.2, 7.2);
 
-    vec3 tinted = mix(aCol, aCol * uTintCol * 1.18, uTintAmt);
-    vec3 finalCol = min(vec3(1.0), tinted + uGlowCol * (inf * 0.085));
+    float tintMask = (1.0 - isFoliage) * uTintAmt;
+    vec3 tinted = mix(aCol, aCol * uTintCol * 1.18, tintMask);
+
+    // Dynamic camera-space rim light & subsurface translucency for point clouds
+    vec3 shaded = tinted;
+    if (uLayer < 0.5 && dot(aVec, aVec) > 0.0001) {
+      vec3 wn = normalize(uR * aVec);
+      vec3 keyDir = normalize(vec3(-0.34, 0.58, 0.74));
+      float wrap = 0.5 + 0.5 * dot(wn, keyDir);
+      float fresnel = pow(1.0 - clamp(abs(wn.z), 0.0, 1.0), 2.3);
+      float backlit = pow(clamp(-wn.z * 0.5 + 0.5, 0.0, 1.0), 2.0) * 0.14 * (1.0 - isFoliage);
+      shaded = tinted * (0.86 + 0.22 * wrap) + tinted * fresnel * (0.24 * (1.0 - isFoliage) + 0.08 * isFoliage) + uGlowCol * backlit;
+    }
+
+    vec3 finalCol = min(vec3(1.0), shaded + uGlowCol * (inf * 0.095 + 0.08 * isSparkle * twinkle));
     float alpha = uAlpha * (1.0 - 0.45 * tip) * smoothstep(0.0, 0.75, uAppear);
     vC = vec4(finalCol, alpha);
+    vLayer = uLayer;
+    vSpark = isSparkle;
   }
 `;
 
 const FS = `
   precision mediump float;
   varying vec4 vC;
+  varying float vLayer;
+  varying float vSpark;
   void main() {
-    gl_FragColor = vC;
+    if (vLayer < 0.5) {
+      vec2 uv = gl_PointCoord - vec2(0.5);
+      float d = dot(uv, uv) * 4.0;
+      if (d > 0.92) discard;
+      float core = exp(-d * 2.5);
+      float edgeFade = smoothstep(0.92, 0.12, d);
+      vec3 col = vC.rgb * (0.64 + 0.52 * core + 0.22 * vSpark * core) * mix(0.76, 1.0, edgeFade);
+      gl_FragColor = vec4(min(vec3(1.0), col), vC.a);
+    } else {
+      gl_FragColor = vC;
+    }
   }
 `;
 
@@ -158,6 +191,7 @@ const smooth = (a: number, b: number, x: number) => {
 
 export default function HerbariumCanvas({
   specimenId,
+  bouquetIds,
   petalTint = "natural",
   showThreads,
   paused,
@@ -169,8 +203,14 @@ export default function HerbariumCanvas({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
 
+  const activeIds =
+    bouquetIds && bouquetIds.length > 1 ? bouquetIds : [specimenId];
+  const specimenKey = activeIds.join("+");
+
   const propsRef = useRef({
     specimenId,
+    activeIds,
+    specimenKey,
     petalTint,
     showThreads,
     paused,
@@ -180,6 +220,8 @@ export default function HerbariumCanvas({
   });
   propsRef.current = {
     specimenId,
+    activeIds,
+    specimenKey,
     petalTint,
     showThreads,
     paused,
@@ -190,6 +232,7 @@ export default function HerbariumCanvas({
 
   const simRef = useRef({
     currentId: "",
+    currentKey: "",
     buffers: null as SpecimenBuffers | null,
     appear: 0,
     t: 0,
@@ -215,14 +258,14 @@ export default function HerbariumCanvas({
   });
 
   const bufferCacheRef = useRef<Map<string, SpecimenBuffers>>(new Map());
-  const loadSpecimenRef = useRef<((id: string) => void) | null>(null);
+  const loadSpecimenRef = useRef<((ids: string[], key: string) => void) | null>(null);
 
-  // Sync specimen selection
+  // Sync specimen or bouquet selection
   useEffect(() => {
     if (loadSpecimenRef.current) {
-      loadSpecimenRef.current(specimenId);
+      loadSpecimenRef.current(activeIds, specimenKey);
     }
-  }, [specimenId]);
+  }, [specimenKey]);
 
   // Reset camera orientation when requested
   useEffect(() => {
@@ -230,7 +273,8 @@ export default function HerbariumCanvas({
       const spec = getSpecimenById(propsRef.current.specimenId);
       simRef.current.targetOrbitX = 0;
       simRef.current.targetOrbitY = 0;
-      simRef.current.targetZoom = spec.zoom;
+      simRef.current.targetZoom =
+        propsRef.current.activeIds.length > 1 ? Math.min(0.78, spec.zoom) : spec.zoom;
     }
   }, [resetSignal]);
 
@@ -325,6 +369,24 @@ export default function HerbariumCanvas({
       gl!.vertexAttribPointer(loc.aSF, 2, gl!.FLOAT, false, STRIDE, 36);
     };
 
+    const buildSyncFallback = (ids: string[], key: string) => {
+      const cache = bufferCacheRef.current;
+      if (!cache.has(key)) {
+        const data: GeometryCollection = buildBouquet(ids);
+        cache.set(key, {
+          pts: createBuffer(data.pts),
+          hair: createBuffer(data.hair),
+          conn: createBuffer(data.conn),
+        });
+      }
+      if (simRef.current.currentKey === key) {
+        const bufs = cache.get(key)!;
+        simRef.current.buffers = bufs;
+        simRef.current.appear = 0.0;
+        propsRef.current.onPointCountChange?.(bufs.pts.n + bufs.hair.n / 2);
+      }
+    };
+
     let worker: Worker | null = null;
     try {
       worker = new Worker(
@@ -347,47 +409,44 @@ export default function HerbariumCanvas({
             conn: createBuffer(conn),
           });
         }
-        if (simRef.current.currentId === id) {
+        if (simRef.current.currentKey === id) {
           const bufs = cache.get(id)!;
           simRef.current.buffers = bufs;
           simRef.current.appear = 0.0;
           propsRef.current.onPointCountChange?.(bufs.pts.n + bufs.hair.n / 2);
         }
       };
+      worker.onerror = () => {
+        worker?.terminate();
+        worker = null;
+        buildSyncFallback(propsRef.current.activeIds, propsRef.current.specimenKey);
+      };
     } catch {
       worker = null;
     }
 
-    const loadSpecimen = (id: string) => {
-      const spec = getSpecimenById(id);
+    const loadSpecimen = (ids: string[], key: string) => {
+      const spec = getSpecimenById(ids[0] || "white-lilies");
       simRef.current.currentId = spec.id;
-      simRef.current.targetZoom = spec.zoom;
+      simRef.current.currentKey = key;
+      simRef.current.targetZoom = ids.length > 1 ? Math.min(0.78, spec.zoom) : spec.zoom;
       const cache = bufferCacheRef.current;
-      if (cache.has(spec.id)) {
-        const bufs = cache.get(spec.id)!;
+      if (cache.has(key)) {
+        const bufs = cache.get(key)!;
         simRef.current.buffers = bufs;
         simRef.current.appear = 0.0;
         propsRef.current.onPointCountChange?.(bufs.pts.n + bufs.hair.n / 2);
         return;
       }
       if (worker) {
-        worker.postMessage({ id: spec.id });
+        worker.postMessage({ key, ids });
       } else {
-        const data: GeometryCollection = spec.build();
-        const bufs = {
-          pts: createBuffer(data.pts),
-          hair: createBuffer(data.hair),
-          conn: createBuffer(data.conn),
-        };
-        cache.set(spec.id, bufs);
-        simRef.current.buffers = bufs;
-        simRef.current.appear = 0.0;
-        propsRef.current.onPointCountChange?.(bufs.pts.n + bufs.hair.n / 2);
+        buildSyncFallback(ids, key);
       }
     };
 
     loadSpecimenRef.current = loadSpecimen;
-    loadSpecimen(propsRef.current.specimenId);
+    loadSpecimen(propsRef.current.activeIds, propsRef.current.specimenKey);
 
     let width = 1;
     let height = 1;
@@ -523,7 +582,7 @@ export default function HerbariumCanvas({
       const spec = getSpecimenById(st.currentId || propsRef.current.specimenId);
       const asp = cv.width / cv.height;
       const baseF = Math.min(6.0 / 2.15, (6.0 * asp) / 1.85) * st.zoom;
-      const pointSize = Math.max(1.5, (Math.min(cv.height, cv.width * 1.15) / 920) * 2.25);
+      const pointSize = Math.max(1.75, (Math.min(cv.height, cv.width * 1.15) / 920) * 2.55);
 
       gl!.depthMask(true);
       gl!.clearColor(0.008, 0.008, 0.018, 1.0);
@@ -537,7 +596,7 @@ export default function HerbariumCanvas({
       gl!.uniform1f(U.uF, baseF);
       gl!.uniform1f(U.uPs, pointSize);
       gl!.uniform1f(U.uHair, 1.0 + 0.42 * Math.sin(st.t * 0.55));
-      gl!.uniform1f(U.uCamY, spec.camY);
+      gl!.uniform1f(U.uCamY, propsRef.current.activeIds.length > 1 ? spec.camY + 0.16 : spec.camY);
       gl!.uniform1f(U.uAppear, smooth(0, 1, st.appear));
       gl!.uniform2f(U.uCursor, st.cursorX, st.cursorY);
       gl!.uniform2f(U.uCursorVel, st.cursorVelX, st.cursorVelY);

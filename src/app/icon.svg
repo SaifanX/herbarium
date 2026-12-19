@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="16" fill="#090a12"/>
+  <rect x="2" y="2" width="60" height="60" rx="14" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.5"/>
+  <!-- 5-petal minimal blossom -->
+  <g transform="translate(32 32)">
+    <path d="M0 -4 C-5 -12 -7 -21 0 -23 C7 -21 5 -12 0 -4 Z" fill="#f9a8d4" fill-opacity="0.92"/>
+    <path d="M0 -4 C-5 -12 -7 -21 0 -23 C7 -21 5 -12 0 -4 Z" fill="#fbcfe8" fill-opacity="0.88" transform="rotate(72)"/>
+    <path d="M0 -4 C-5 -12 -7 -21 0 -23 C7 -21 5 -12 0 -4 Z" fill="#f9a8d4" fill-opacity="0.9" transform="rotate(144)"/>
+    <path d="M0 -4 C-5 -12 -7 -21 0 -23 C7 -21 5 -12 0 -4 Z" fill="#fbcfe8" fill-opacity="0.86" transform="rotate(216)"/>
+    <path d="M0 -4 C-5 -12 -7 -21 0 -23 C7 -21 5 -12 0 -4 Z" fill="#f9a8d4" fill-opacity="0.9" transform="rotate(288)"/>
+    <circle cx="0" cy="0" r="4.2" fill="#fde68a"/>
+    <circle cx="0" cy="0" r="1.8" fill="#ffffff" fill-opacity="0.9"/>
+  </g>
+</svg>
