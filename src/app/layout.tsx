@@ -30,7 +30,7 @@ export const metadata: Metadata = {
     "SaifanX",
     "creative coding",
   ],
-  authors: [{ name: "Saifan", url: "https://saifan.dev" }],
+  authors: [{ name: "Saifan", url: "https://saifanx.netlify.app" }],
   creator: "Saifan",
   alternates: {
     canonical: "/",
@@ -67,13 +67,12 @@ const jsonLd = {
   author: {
     "@type": "Person",
     name: "Saifan",
-    url: "https://saifan.dev",
+    url: "https://saifanx.netlify.app",
     sameAs: [
       "https://github.com/SaifanX",
       "https://airguard-1.netlify.app",
       "https://strategos1.netlify.app",
       "https://bbie-ai4bharat.netlify.app",
-      "https://whitecellprotocol.vly.site",
     ],
   },
 };
