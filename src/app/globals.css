@@ -74,15 +74,64 @@ body {
 }
 
 @media print {
+  @page {
+    margin: 12mm;
+  }
+  *,
+  *::before,
+  *::after {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+  }
   html,
   body {
     overflow: visible !important;
     background: #ffffff !important;
     color: #111111 !important;
     height: auto !important;
+    width: auto !important;
   }
   canvas,
   .no-print {
     display: none !important;
+  }
+  .print-root {
+    position: static !important;
+    height: auto !important;
+    width: 100% !important;
+    overflow: visible !important;
+  }
+  .print-letter-shell {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 auto !important;
+    width: 100% !important;
+    max-width: 680px !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    pointer-events: auto !important;
+  }
+  .print-letter-scroll {
+    max-width: 100% !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .print-letter-card {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-radius: 8px !important;
+  }
+  .print-letter-card footer {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

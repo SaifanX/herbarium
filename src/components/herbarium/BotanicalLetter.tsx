@@ -191,7 +191,7 @@ export default function BotanicalLetter({
 
   return (
     <article
-      className={`animate-letter-unfold select-text relative overflow-hidden rounded-lg border px-7 py-8 sm:px-12 sm:py-11 ${paper.cardClass}`}
+      className={`print-letter-card animate-letter-unfold select-text relative overflow-hidden rounded-lg border px-7 py-8 sm:px-12 sm:py-11 ${paper.cardClass}`}
       style={{
         ...paper.cardStyle,
         boxShadow:

@@ -172,6 +172,16 @@ export default function GiftViewer({ slug }: GiftViewerProps) {
     return () => clearInterval(id);
   }, [gift?.isScheduledLocked, gift?.deliverAt]);
 
+  // Advance seal-break animation reliably even when Convex pushes live gift updates mid-animation
+  useEffect(() => {
+    if (!crackingSeal) return;
+    const timer = setTimeout(() => {
+      setCrackingSeal(false);
+      setSealBroken(true);
+    }, 420);
+    return () => clearTimeout(timer);
+  }, [crackingSeal]);
+
   // Verify passcode attempt via Convex result before breaking seal or recording open
   useEffect(() => {
     if (!gift) return;
@@ -181,16 +191,11 @@ export default function GiftViewer({ slug }: GiftViewerProps) {
         pendingUnlockRef.current = false;
         playWaxSealChime();
         setCrackingSeal(true);
-        const timer = setTimeout(() => {
-          setCrackingSeal(false);
-          setSealBroken(true);
-        }, 420);
         markOpened({
           slug: gift.slug,
           senderToken,
           passcodeAttempt: submittedPasscode,
         }).catch(() => {});
-        return () => clearTimeout(timer);
       }
     } else if (pendingUnlockRef.current && submittedPasscode !== undefined && gift.hasPasscode) {
       pendingUnlockRef.current = false;
@@ -295,10 +300,6 @@ export default function GiftViewer({ slug }: GiftViewerProps) {
     if (crackingSeal) return;
     playWaxSealChime();
     setCrackingSeal(true);
-    setTimeout(() => {
-      setCrackingSeal(false);
-      setSealBroken(true);
-    }, 420);
     markOpened({
       slug: gift.slug,
       senderToken,
@@ -769,7 +770,7 @@ export default function GiftViewer({ slug }: GiftViewerProps) {
   );
 
   return (
-    <div className="relative w-full h-full">
+    <div className="print-root relative w-full h-full">
       <HerbariumCanvas
         specimenId={spec.id}
         bouquetIds={isBouquetView ? flowerList : undefined}
@@ -1027,8 +1028,8 @@ export default function GiftViewer({ slug }: GiftViewerProps) {
 
       {/* Opened Heirloom Letter */}
       {isLetterVisible && !letterMinimized && (
-        <div className="fixed inset-x-0 top-20 sm:top-24 bottom-3 z-20 flex items-start sm:items-center justify-center px-3 sm:px-6 pointer-events-none">
-          <div className="pointer-events-auto w-full max-w-xl max-h-full overflow-y-auto no-scrollbar rounded-lg">
+        <div className="print-letter-shell fixed inset-x-0 top-20 sm:top-24 bottom-3 z-20 flex items-start sm:items-center justify-center px-3 sm:px-6 pointer-events-none">
+          <div className="print-letter-scroll pointer-events-auto w-full max-w-xl max-h-full overflow-y-auto no-scrollbar rounded-lg">
             <BotanicalLetter
               flowerId={gift.flowerId}
               flowerIds={flowerList}
